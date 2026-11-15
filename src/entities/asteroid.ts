@@ -1,6 +1,8 @@
 import { ASTEROID_TYPES, SPLIT_MAP } from '../core/constants.js';
 import type { AsteroidType, AsteroidTypeKey, AsteroidVertex, PlayerBullet } from '../core/types.js';
 import { getScreenWidth, getScreenHeight } from '../core/screen.js';
+import { runStats } from '../systems/stats.js';
+import { CURVE, composePhase, getPhasePauseMs, getSpawnGapMs } from '../systems/difficulty.js';
 
 function mix(a: string, b: string, t: number): string {
   const pa = parseHex(a);
@@ -99,6 +101,8 @@ export class Asteroid {
   craters: Crater[];
   veins: Vein[];
   maxHp: number;
+  /** ms restantes del destello al recibir un impacto. */
+  hitFlash: number = 0;
   private sprite: HTMLCanvasElement | null = null;
   private spriteDamageBucket: number = -1;
 
@@ -183,6 +187,7 @@ export class Asteroid {
   }
 
   update(dt: number, frozen: boolean): boolean {
+    if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt * 1000);
     const speedMod = frozen ? 0.5 : 1;
     if (this.vy < this.type.fallSpeed && Date.now() - this.createdAt > 500) {
       this.vy = this.type.fallSpeed;
@@ -343,12 +348,21 @@ export class Asteroid {
 
     drawCachedNumber(ctx, this.hp, 0, 0, this.radius * 0.65, 3);
 
+    if (this.hitFlash > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.35 * (this.hitFlash / 60)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius * 0.95, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.restore();
   }
 
 
   hit(damage: number): boolean {
     this.hp -= damage;
+    this.hitFlash = 60;
     return this.hp <= 0;
   }
 
@@ -373,45 +387,6 @@ export class Asteroid {
   }
 }
 
-interface PhaseSpawn {
-  LIGHT: number;
-  MED: number;
-  BLUE: number;
-  PURPLE: number;
-  RED: number;
-}
-
-const WAVE_CONFIG: Record<number, [PhaseSpawn, PhaseSpawn, PhaseSpawn]> = {
-  0: [
-    { LIGHT: 3, MED: 1, BLUE: 0, PURPLE: 0, RED: 0 },
-    { LIGHT: 2, MED: 3, BLUE: 0, PURPLE: 0, RED: 0 },
-    { LIGHT: 1, MED: 3, BLUE: 1, PURPLE: 0, RED: 0 },
-  ],
-  1: [
-    { LIGHT: 4, MED: 2, BLUE: 0, PURPLE: 0, RED: 0 },
-    { LIGHT: 3, MED: 4, BLUE: 1, PURPLE: 0, RED: 0 },
-    { LIGHT: 1, MED: 3, BLUE: 2, PURPLE: 1, RED: 0 },
-  ],
-  2: [
-    { LIGHT: 4, MED: 3, BLUE: 1, PURPLE: 0, RED: 0 },
-    { LIGHT: 3, MED: 5, BLUE: 2, PURPLE: 0, RED: 0 },
-    { LIGHT: 1, MED: 4, BLUE: 3, PURPLE: 2, RED: 0 },
-  ],
-  3: [
-    { LIGHT: 5, MED: 3, BLUE: 2, PURPLE: 0, RED: 0 },
-    { LIGHT: 4, MED: 5, BLUE: 3, PURPLE: 1, RED: 0 },
-    { LIGHT: 0, MED: 4, BLUE: 4, PURPLE: 3, RED: 1 },
-  ],
-  4: [
-    { LIGHT: 5, MED: 4, BLUE: 3, PURPLE: 1, RED: 0 },
-    { LIGHT: 4, MED: 6, BLUE: 4, PURPLE: 2, RED: 0 },
-    { LIGHT: 0, MED: 5, BLUE: 5, PURPLE: 4, RED: 2 },
-  ],
-};
-
-const PHASE_PAUSE = 1000;
-const WAVE_PAUSE = 1500;
-
 export class AsteroidManager {
   asteroids: Asteroid[] = [];
 
@@ -422,8 +397,12 @@ export class AsteroidManager {
   waveSystemActive: boolean = false;
   warmupActive: boolean = false;
   private waitingForBoss: boolean = false;
-  private spawnGeneration: number = 0;
-  private spawnTimeouts: number[] = [];
+  /** Asteroides pendientes de la fase actual; se sueltan en tiempo de juego (respeta pausa y freeze). */
+  private spawnQueue: AsteroidTypeKey[] = [];
+  private spawnTimer: number = 0;
+  private recentLanes: number[] = [];
+  /** Multiplicador de dificultad adaptativa (1 = curva base). */
+  difficulty: number = 1;
 
   onPhaseStart: ((wave: number, phase: number) => void) | null = null;
   onWaveComplete: ((wave: number) => void) | null = null;
@@ -435,12 +414,21 @@ export class AsteroidManager {
     const asteroids = this.asteroids;
     for (let i = asteroids.length - 1; i >= 0; i--) {
       if (!asteroids[i].update(dt, frozen)) {
+        if (asteroids[i].y > getScreenHeight()) runStats.addEscaped();
         asteroids[i] = asteroids[asteroids.length - 1];
         asteroids.pop();
       }
     }
 
     if (this.waitingForBoss) return;
+
+    if (this.spawnQueue.length > 0 && !frozen) {
+      this.spawnTimer -= dt * 1000;
+      if (this.spawnTimer <= 0) {
+        const type = this.spawnNext();
+        this.spawnTimer = type ? this.nextSpawnDelay(type) : 0;
+      }
+    }
 
     if (this.warmupActive && this.asteroids.length === 0) {
       this.warmupActive = false;
@@ -458,19 +446,20 @@ export class AsteroidManager {
       return;
     }
 
-    if (this.asteroids.length === 0) {
+    if (this.asteroids.length === 0 && this.spawnQueue.length === 0) {
       if (this.currentPhase < 3) {
         this.targetPhase = this.currentPhase + 1;
-        this.phaseTimer = PHASE_PAUSE;
+        const pause = getPhasePauseMs(this.currentWave);
+        this.phaseTimer = pause;
         this.currentPhase = 0;
-        if (this.onPauseStart) this.onPauseStart(false, PHASE_PAUSE, this.currentWave);
+        if (this.onPauseStart) this.onPauseStart(false, pause, this.currentWave);
       } else {
         this.targetPhase = 1;
         const waveCompleted = this.currentWave;
-        this.phaseTimer = WAVE_PAUSE;
+        this.phaseTimer = CURVE.wavePauseMs;
         this.currentPhase = 0;
         this.currentWave++;
-        if (this.onPauseStart) this.onPauseStart(true, WAVE_PAUSE, waveCompleted);
+        if (this.onPauseStart) this.onPauseStart(true, CURVE.wavePauseMs, waveCompleted);
         if (this.onWaveComplete) this.onWaveComplete(this.currentWave);
       }
     }
@@ -485,7 +474,6 @@ export class AsteroidManager {
     this.waveSystemActive = true;
     this.warmupActive = false;
     this.waitingForBoss = false;
-    this.spawnGeneration = 0;
     this.startPhase(1);
   }
 
@@ -525,10 +513,10 @@ export class AsteroidManager {
     this.waitingForBoss = false;
     this.targetPhase = 1;
     const waveCompleted = this.currentWave;
-    this.phaseTimer = WAVE_PAUSE;
+    this.phaseTimer = CURVE.wavePauseMs;
     this.currentPhase = 0;
     this.currentWave++;
-    if (this.onPauseStart) this.onPauseStart(true, WAVE_PAUSE, waveCompleted);
+    if (this.onPauseStart) this.onPauseStart(true, CURVE.wavePauseMs, waveCompleted);
     if (this.onWaveComplete) this.onWaveComplete(this.currentWave);
   }
 
@@ -553,45 +541,71 @@ export class AsteroidManager {
   }
 
   private getPhaseSpawns(phase: number): AsteroidTypeKey[] {
-    const tier = Math.min(4, Math.floor((this.currentWave - 1) / 5));
-    const bonus = (this.currentWave - 1) % 5;
-    const cfg = WAVE_CONFIG[tier][phase - 1];
-    const types: AsteroidTypeKey[] = [];
-
-    const push = (t: AsteroidTypeKey, n: number) => { for (let i = 0; i < n; i++) types.push(t); };
-    push('LIGHT', cfg.LIGHT + bonus);
-    push('MED', cfg.MED + Math.floor(bonus * 0.6));
-    push('BLUE', cfg.BLUE + Math.floor(bonus * 0.4));
-    push('PURPLE', cfg.PURPLE + Math.floor(bonus * 0.2));
-    push('RED', cfg.RED);
-
-    return types;
+    return composePhase(this.currentWave, phase, this.difficulty);
   }
 
   private spawnTypes(types: AsteroidTypeKey[]): void {
-    this.cancelPendingSpawns();
-    const delay = Math.max(200, 600 - this.currentWave * 10);
-    const gen = ++this.spawnGeneration;
+    // Mezclar tipos para que ligeros y pesados lleguen intercalados.
+    const queue = types.slice();
+    for (let i = queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [queue[i], queue[j]] = [queue[j], queue[i]];
+    }
+    this.spawnQueue = queue;
+    this.spawnTimer = 0;
+    this.recentLanes = [];
+  }
 
-    types.forEach((type, i) => {
-      const id = window.setTimeout(() => {
-        if (!this.waveSystemActive || gen !== this.spawnGeneration) return;
-        const x = 40 + Math.random() * (window.innerWidth - 80);
-        const y = -30 - Math.random() * 40;
-        const a = new Asteroid(x, y, type);
-        a.vx = (window.innerWidth / 2 - x) * 0.015 + (Math.random() - 0.5) * 20;
-        a.vy = Math.abs(a.vy) || 50 + Math.random() * 40;
-        this.asteroids.push(a);
-      }, i * delay);
-      this.spawnTimeouts.push(id);
-    });
+  /** Espacio tras soltar `type`: los pesados dejan más aire detrás. ±15 % de variación. */
+  private nextSpawnDelay(type: AsteroidTypeKey): number {
+    return getSpawnGapMs(type, this.currentWave, this.difficulty) * (0.85 + Math.random() * 0.3);
+  }
+
+  /** Elige un carril distinto a los dos últimos para no apilar asteroides. */
+  private pickLaneX(): number {
+    const w = window.innerWidth;
+    const margin = 40;
+    const lanes = Math.max(3, Math.floor((w - margin * 2) / 90));
+    const laneW = (w - margin * 2) / lanes;
+    const options: number[] = [];
+    for (let l = 0; l < lanes; l++) if (!this.recentLanes.includes(l)) options.push(l);
+    const lane = options[Math.floor(Math.random() * options.length)];
+    this.recentLanes.push(lane);
+    if (this.recentLanes.length > 2) this.recentLanes.shift();
+    return margin + laneW * (lane + 0.2 + Math.random() * 0.6);
+  }
+
+  private spawnNext(): AsteroidTypeKey | null {
+    const type = this.spawnQueue.shift();
+    if (!type || !this.waveSystemActive) return null;
+    const x = this.pickLaneX();
+    const y = -30 - Math.random() * 40;
+    const a = new Asteroid(x, y, type);
+    a.vx = (Math.random() - 0.5) * 30;
+    a.vy = Math.abs(a.vy) || 50 + Math.random() * 40;
+    this.asteroids.push(a);
+    return type;
   }
 
   cancelPendingSpawns(): void {
-    for (const id of this.spawnTimeouts) {
-      window.clearTimeout(id);
-    }
-    this.spawnTimeouts.length = 0;
+    this.spawnQueue.length = 0;
+    this.spawnTimer = 0;
+  }
+
+  get queuedCount(): number {
+    return this.spawnQueue.length;
+  }
+
+  /** Debug: salta directo al jefe de la ola actual. */
+  debugForceBoss(): void {
+    this.cancelPendingSpawns();
+    this.asteroids = [];
+    if (this.currentWave === 0) this.currentWave = 1;
+    this.currentPhase = 3;
+    this.waveSystemActive = true;
+    this.warmupActive = false;
+    this.waitingForBoss = true;
+    if (this.onBossWave) this.onBossWave(this.currentWave);
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
@@ -638,6 +652,5 @@ export class AsteroidManager {
     this.waveSystemActive = false;
     this.warmupActive = false;
     this.waitingForBoss = false;
-    this.spawnGeneration = 0;
   }
 }

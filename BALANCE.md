@@ -1,31 +1,30 @@
-# Blasto - Game Balance
+# Blasto — Balance del juego (v2.0.0)
 
-## Parámetros del Jugador
+Valores en código: `src/core/constants.ts` y `src/systems/difficulty.ts`.
+
+## Jugador
 | Parámetro | Valor |
 |-----------|-------|
-| Cadencia de disparo | 40 por segundo (25ms) |
+| Cadencia de disparo | `fireRate` 25 ms; con el paso fijo de 16,7 ms sale 1 disparo cada ~33 ms (≈30/s) |
 | Daño por impacto | 1 |
-| Velocidad de movimiento | 350 px/s |
+| DPS de referencia | 30 (1 cañón); ~90 con triple disparo si impactan todas |
+| Velocidad | 350 px/s |
 | Radio de colisión | 18 |
-| Posición inicial | Centro-abajo |
-| Apuntado | Solo hacia arriba (sin mira) |
-| Movimiento | Solo izquierda/derecha |
+| Movimiento | Solo izquierda/derecha, disparo automático hacia arriba |
 
-## Diseños de Nave
-| ID | Nombre | Color Default |
-|----|--------|---------------|
-| triangle | Triángulo | #22d3ee |
-| diamond | Diamante | #e879f9 |
+## Naves
+| ID | Nombre | Color por defecto |
+|----|--------|-------------------|
 | wing | Ala | #a3e635 |
-| hexagon | Hexágono | #38bdf8 |
-| star | Estrella | #facc15 |
 | crescent | Media Luna | #cbd5e1 |
-| crux | Cruz | #f43f5e |
-| phoenix | Fénix | #f97316 |
-| viper | Víbora | #84cc16 |
-| falcon | Halcón | #38bdf8 |
+| interceptor | Interceptor | #22d3ee |
+| raptor | Raptor | #f43f5e |
+| titan | Titán | #f59e0b |
+| mantis | Mantis | #e879f9 |
 
-## Estilos de Bala
+Todas tienen el mismo radio de colisión; el diseño es solo visual.
+
+## Estilos de disparo
 | ID | Nombre |
 |----|--------|
 | glow | Brillo |
@@ -36,164 +35,96 @@
 | vortex | Vórtice |
 | plasma | Plasma |
 
-## Sistema de Asteroides
+Todos hacen el mismo daño.
 
-### Niveles de Asteroides
-| Color | HP | Velocidad de caída (px/s) | Radio |
-|-------|----|--------------------------|-------|
-| Verde claro (LIGHT) | 10 | 70 | 20 |
-| Verde obscuro (MED) | 20 | 50 | 28 |
-| Azul (BLUE) | 35 | 50 | 30 |
-| Morado (PURPLE) | 50 | 40 | 38 |
-| Rojo (RED) | 100 | 30 | 46 |
+## Asteroides
+| Tipo | HP | Caída (px/s) | Radio | Se divide en | HP efectivo* |
+|------|----|--------------|-------|--------------|--------------|
+| LIGHT | 10 | 70 | 20 | — | 10 |
+| MED | 20 | 50 | 28 | 2 × LIGHT | 40 |
+| BLUE | 35 | 50 | 30 | 2 × MED | 115 |
+| PURPLE | 50 | 40 | 38 | 2 × BLUE | 280 |
+| RED | 100 | 30 | 46 | 2 × PURPLE | 660 |
 
-### Spawn de Asteroides
-- Probabilidades fijas (no basadas en score):
-  - LIGHT: 40%
-  - MED: 30%
-  - BLUE: 20%
-  - PURPLE: 6%
-  - RED: 4%
-- Posición horizontal aleatoria
-- Caen hacia el centro con ángulo
+\* HP efectivo = daño total para limpiarlo, contando sus divisiones.
 
-### Sistema de Split (División)
-Al destruir un asteroide, se divide en 2 del siguiente nivel inferior:
-- LIGHT (10HP) → NO se divide (es el más pequeño)
-- MED (20HP) → 2 × LIGHT
-- BLUE (35HP) → 2 × MED
-- PURPLE (50HP) → 2 × BLUE
-- RED (100HP) → 2 × PURPLE
+Al dividirse, los hijos saltan hacia arriba (−80 a −120 px/s) y se abren a los lados; a los 500 ms vuelven a su velocidad de caída.
 
-**Física del split:**
-- Impulso vertical hacia arriba: -80 a -120 (pequeño salto)
-- Velocidad horizontal: 10% de la velocidad base
-- Después de 500ms sin gravedad, el vy se normaliza a fallSpeed
-- Los dos hijos se abren en direcciones opuestas (±vx aleatorio)
+## Olas
+- Cada ola tiene 3 fases. En la fase 3 de cada 5ª ola aparece un jefe.
+- **Presupuesto por fase** (HP efectivo) = `90 × multiplicador de ola × [1.0, 1.3, 1.6] × dificultad`.
+- **Multiplicador en sierra** (bloques de 5 olas): +10 % por ola dentro del bloque y +60 % por bloque. Después de cada jefe, la ola siguiente da un respiro.
+- **Tipos disponibles**: LIGHT y MED desde la ola 1, BLUE desde la 3, PURPLE desde la 7, RED desde la 12. La fase 1 nunca usa el tipo más pesado disponible.
+- **Ritmo**: tras cada asteroide se espera `HP efectivo / (presión × 30)`, con un mínimo de 250 ms y un máximo de 2500 ms, ±15 %. La presión va de 0,55 en la ola 1 hasta 1,0 (+0,025 por ola).
+- **Pausas**: 600 ms entre fases en las olas 1-3 y 1000 ms después; 1500 ms entre olas.
+- **Posición**: por carriles, nunca repite los 2 últimos. La cola corre en tiempo de juego, así que respeta la pausa y el congelar.
+- **Duración simulada**: ola 1 ≈ 33 s, ola 10 ≈ 39 s, ola 20 ≈ 50 s, ola 29 ≈ 74 s.
 
-## Jefes Finales
+## Dificultad adaptativa
+- Factor entre 0,8 y 1,3, que cambia como máximo ±0,05 por fase.
+- Mide en cada fase los asteroides escapados frente a los que salieron, los golpes recibidos y el tiempo para limpiarla frente al esperado.
+- Escala el presupuesto de asteroides, el ritmo de aparición, el HP de los jefes y su cadencia de disparo.
+- Usar "Continuar" lo baja 0,1.
+- Se guarda en `blasto_skill`; la siguiente partida empieza con el valor guardado, limitado entre 0,85 y 1,15.
 
-### Selección
-- Aparecen cada **5 waves** (wave 5, 10, 15, 20...)
-- El tipo se elige **aleatoriamente** entre los 4 tipos, sin repetir el anterior
-- Al destruir cualquier jefe: **+5000 puntos** de bonus
-- HP escala con wave: `HP = base × (1 + wave × 0.05)`
+## Empezar en una ola avanzada
+- Olas disponibles: 1, 6, 11, 16, 21 y 26. Cada una se desbloquea al alcanzarla (`blasto_bestWave`).
+- Se elige en Personalizar → AJUSTES.
+- Se empieza con puntaje 0 (sin los bonos de las olas saltadas) y con triple disparo.
 
-### Tipos de Jefe
+## Jefes
+- Los cuatro primeros salen en este orden: Jefe Alien → Nave de Asalto → Asteroide Madre → Serpiente. Después salen al azar sin repetir el anterior.
+- **HP** = `30 DPS × TTK × factor de acierto × dificultad`. El tiempo objetivo para matarlo (TTK) va de 12 s en la ola 5 a 25 s en la ola 30.
+- **Fase 2** (al bajar del 50 % de HP, aviso "¡FURIA!"): dispara 15 % más rápido y cambia de patrón.
+- Al destruirlo: **+5000 puntos**.
 
-| Tipo | HP Base | Movimiento | Disparo | Tamaño | Diseño |
-|------|---------|------------|---------|--------|--------|
-| **horizontal** | 350 | Horizontal 100 px/s, rebota bordes | 1 bala recta abajo, 600ms | 80×60 | Nave alien pentagonal, ojos rojos |
-| **asteroid_spawner** | 300 | Estático en centro de pantalla, wobble senoidal | No dispara | r=80 circular | Asteroide negro grande y redondo, grietas rojas brillantes |
-| **pattern** | 300 | Horizontal 130 px/s, rebota bordes | Abanico 3-balas (±20°), 800ms | 90×50 | Nave alien en V, ojos cian |
-| **stationary** | 500 | Fijo centro-arriba (y=100) | Radial 5-balas (±35°), 700ms | 140×90 | Fortaleza metálica, 3 torretas, núcleo brillante |
+| Jefe | Factor de acierto | Movimiento | Ataque | Fase 2 |
+|------|-------------------|------------|--------|--------|
+| Jefe Alien (`horizontal`) | 0,70 | Cruza de lado a lado a 100 px/s | 1 bala cada 600 ms a 225 px/s | 2 balas en V |
+| Nave de Asalto (`pattern`) | 0,75 | Cruza de lado a lado a 130 px/s | Abanico de 3 cada 800 ms a 250 px/s | Abanico de 5 |
+| Asteroide Madre (`asteroid_spawner`) | 0,90 | Sube y baja en el centro | Suelta un MED cada 2 s | Cada 1,4 s |
+| Serpiente (`serpent`) | 0,80 | Zigzag, baja hasta el 55 % de la pantalla y vuelve | Abanico de 3 desde la cabeza cada 900 ms + una bala del cuerpo cada 2,4 s | Abanico de 5, cuerpo cada 1,6 s, zigzag más rápido |
 
-### Especial: Asteroide Madre
-- Aparece en el **centro de la pantalla**
-- Invoca **1 asteroide MED** (20HP, verde obscuro) cada **2 segundos** desde su centro
-- Los asteroides invocados se comportannormal (se dividen si se destruyen)
-- Colisión circular (radio 80px)
-- No dispara balas — su amenaza son los asteroides que genera + colisión corporal
+**Serpiente**: cabeza y 9 segmentos. El HP se reparte 40 % para la cabeza y 60 % para los segmentos. Cada segmento destruido la acelera un 6 %; al destruir la cabeza muere el jefe.
 
-### Escala de HP por Wave
-| Wave | horizontal | asteroid_spawner | pattern | stationary |
-|------|------------|------------------|---------|------------|
-| 5    | 437        | 375              | 375     | 625        |
-| 10   | 525        | 450              | 450     | 750        |
-| 15   | 612        | 525              | 525     | 875        |
-| 20   | 700        | 600              | 600     | 1000       |
-| 25   | 787        | 675              | 675     | 1125       |
-| 30   | 875        | 750              | 750     | 1250       |
+### HP por ola (dificultad 1,0)
+| Ola | Jefe Alien | Asteroide Madre | Nave de Asalto | Serpiente |
+|-----|-----------|-----------------|----------------|-----------|
+| 5 | 252 | 324 | 270 | 288 |
+| 10 | 307 | 394 | 329 | 350 |
+| 15 | 361 | 464 | 387 | 413 |
+| 20 | 416 | 535 | 446 | 475 |
+| 25 | 470 | 605 | 504 | 538 |
+| 30 | 525 | 675 | 563 | 600 |
 
-### Anuncios de Aparición
-| Tipo | Texto | Color | Tamaño |
-|------|-------|-------|--------|
-| Todos | ¡JEFE! | Rojo #ef4444 | 80px |
+## Power-ups
+- Cada 10 asteroides destruidos se intenta soltar uno:
+  - **Vida**: 8 % (solo si no tienes una activa).
+  - Si no sale vida, **15 %** de que salga uno normal.
+- Pesos de los normales: Triple 40 %, Cohete 20 %, Escudo 20 %, Congelar 20 %.
+- Hay que acertarles **7 disparos** para activarlos. Caen a 60 px/s (30 px/s con Congelar).
+- Si recoges uno que ya tienes activo, su tiempo se reinicia (no se suma).
 
-### Colores de Explosión al Morir
-| Tipo | Color |
-|------|-------|
-| horizontal | Rojo #ef4444 |
-| pattern | Púrpura #a855f7 |
-| asteroid_spawner | Gris #6b7280 |
-| stationary | Ámbar #f59e0b |
+| Power-up | Efecto | Duración |
+|----------|--------|----------|
+| Triple | Disparo central + 2 laterales a ±12° | 10 s |
+| Cohete | Destruye el asteroide más grande | Instantáneo |
+| Escudo | Bloquea cualquier impacto | 10 s |
+| Congelar | Asteroides al 50 % de velocidad (no afecta jefes ni balas) | 8 s |
+| Vida | Absorbe 1 impacto y da 4 s de invulnerabilidad | Hasta recibir un golpe |
 
-## Sistema de Power-ups
+## Puntaje
+| Acción | Puntos |
+|--------|--------|
+| Cada impacto de bala | 1 |
+| Asteroide destruido | HP × 3 |
+| Fase completada | +3000 |
+| Ola completada | +3000 |
+| Nuevo bloque de 5 olas | +10000 |
+| Jefe destruido | +5000 |
 
-### Spawn
-- Cada **10 kills** de asteroides se verifica spawn
-- Si no hay vida activa: **8%** chance de vida
-- Si no sale vida: **15%** chance de power-up regular (TRIPLE, ROCKET, SHIELD, FREEZE)
-- Probabilidad efectiva por ciclo (cada 10 kills):
-  - LIFE: 8% (solo si no hay vida activa)
-  - Regular: 15%
-  - Sin spawn: 77%
-- Power-up cae a 60 px/s (30 px/s con FREEZE activo)
+Los puntos de impactos, asteroides y jefes se multiplican por `1 + ola × 0,05`.
 
-### Distribución
-| Power-up | Probabilidad | Efecto | Duración | HP para activar |
-|----------|--------------|--------|----------|-----------------|
-| Triple disparo | 25% (dentro del 15%) | Normal + 2 a 30° | 10s | 7 |
-| Cohete | 25% (dentro del 15%) | Destruye asteroide más grande | Instantáneo | 7 |
-| Escudo | 25% (dentro del 15%) | Bloquea todo | 10s | 7 |
-| Congelar | 25% (dentro del 15%) | Asteroides 50% más lentos | 8s | 7 |
-| Vida extra | 8% (independiente) | Protege de 1 impacto | Until hit | 7 |
-
-### Comportamiento de Vida Extra
-- Se activa al recibir 7 disparos en el power-up de vida
-- El indicador muestra el icono ❤
-- Cuando el jugador recibe daño de un asteroide o bala de jefe:
-  - Si hay escudo activo, el escudo se consume en lugar de la vida
-  - Si hay vida activa, la vida se consume y el juego continúa
-- Después de perder la vida: **4 segundos de invulnerabilidad** (parpadeo)
-- Cuando la vida se consume, la protección desaparece
-- Si el jugador recibe daño sin vida ni escudo, es Game Over
-
-### Sistema de Activación por Disparo
-Todos los power-ups requieren **7 disparos** para ser activados:
-- Cada disparo que impacta el power-up reduce su HP en 1
-- Al llegar a 0 HP, el power-up se activa
-- Los disparos que impactan son eliminados
-
-### Reset de Tiempos
-Cuando un power-up ya está activo y destruyes otro del mismo tipo:
-- El tiempo se **RESETEA** a la duración completa (no se suma)
-- Ejemplo: Si SHIELD tiene 6s y destruyes otro SHIELD → quedan 10s
-
-## Efecto de Congelar
-- **SOLO afecta a asteroides**
-- Jugador, jefe, balas del jugador y balas del jefe NO se ven afectados
-- Velocidad de asteroides reducida al 50% (tanto caída como movimiento horizontal)
-
-## DPS (Damage Per Second) Analysis
-
-### Sin power-ups
-- Disparos normales: **40 DPS** (40/s × 1 daño)
-- LIGHT (10HP): 0.25s para destruir
-- MED (20HP): 0.50s
-- BLUE (35HP): 0.88s
-- PURPLE (50HP): 1.25s
-- RED (100HP): 2.50s
-
-### Con Triple Disparo (40/s × 3 balas)
-- DPS efectivo: **~120** (si todas las balas impactan)
-- LIGHT (10HP): ~0.08s
-- RED (100HP): ~0.83s
-
-## Indicador Visual de Power-up
-- Iconos con glow que se desvanece proporcional al tiempo restante
-- Box-shadow, background, border y text-shadow con opacidad basada en progress
-- Parpadeo suave cuando quedan ≤ 3 segundos (Math.sin con período 200ms)
-- Fade-out suave al expirar (300ms transition)
-- LIFE se muestra con opacidad fija (infinito hasta hit)
-
-## Historial de Cambios
-| Fecha | Descripción |
-|-------|-------------|
-| 28/04/2026 | Versión inicial del balance |
-| 29/04/2026 | Freeze solo afecta asteroides; Vida no hace respawn |
-| 30/04/2026 | Jugador dispara solo hacia arriba; Cadencia 6/s |
-| 01/05/2026 | Asteroides spawnean hacia el centro; Split con apertura |
-| 02/05/2026 | Sistema nuevo: 30 balas/s, daño 1, HP escalado 10-100, spawn probabilístico, glow dinámico en power-ups, física de split con salto hacia arriba |
-| 23/05/2026 | Cadencia corregida a 40/s (25ms); spawn power-ups cada 10 kills (8% vida, 15% regular); +6 naves +4 balas; DPS recalculado; invulnerabilidad post-vida documentada |
-| 25/05/2026 | Sistema de 4 tipos de jefe: horizontal, asteroid_spawner, pattern, stationary; selección aleatoria sin repetir; HP escala con wave; bonus 5000 pts; asteroid_spawner invoca LIGHT cada 2s |
+## Continuar y envío del puntaje
+- Se puede continuar **una vez por partida**: en Android viendo un anuncio y en web gratis.
+- El puntaje se guarda y se envía **una sola vez**: en la muerte final o al salir de la pantalla de game over (reiniciar, menú o app en segundo plano).

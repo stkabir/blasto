@@ -44,6 +44,10 @@ export interface PlayerDesign {
   name: string;
   color: string;
   draw: (ctx: CanvasRenderingContext2D, r: number) => void;
+  /** Toberas de motor, en unidades de radio (y positivo = hacia atrás). */
+  engines: [number, number][];
+  /** Luces de navegación en las puntas de las alas, en unidades de radio. */
+  tips: [number, number][];
 }
 
 export interface BulletStyle {
@@ -144,6 +148,7 @@ export interface LeaderboardEntry {
   designId?: string;
   color?: string;
   date?: number;
+  isMe?: boolean;
 }
 
 export interface BossBullet {
@@ -156,7 +161,7 @@ export interface BossBullet {
   vy?: number;
 }
 
-export type BossTypeKey = 'horizontal' | 'asteroid_spawner' | 'pattern' | 'stationary';
+export type BossTypeKey = 'horizontal' | 'asteroid_spawner' | 'pattern' | 'serpent';
 
 export interface GameInput {
   touchX: number | null;
@@ -165,7 +170,7 @@ export interface GameInput {
   right: boolean;
 }
 
-export type GameState = 'start' | 'playing' | 'paused' | 'gameover' | 'instructions' | 'customize' | 'leaderboard' | 'shop';
+export type GameState = 'start' | 'playing' | 'paused' | 'gameover' | 'instructions' | 'customize' | 'leaderboard';
 
 export type AsteroidTypeKey = 'LIGHT' | 'MED' | 'BLUE' | 'PURPLE' | 'RED';
 

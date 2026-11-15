@@ -109,8 +109,19 @@ export class PowerUpManager {
   }
 
   spawnRandom(): void {
-    const types = [POWERUP_TYPES.TRIPLE, POWERUP_TYPES.ROCKET, POWERUP_TYPES.SHIELD, POWERUP_TYPES.FREEZE];
-    const type = types[Math.floor(Math.random() * types.length)];
+    // TRIPLE 40%, resto 20% cada uno.
+    const weighted: [PowerUpType, number][] = [
+      [POWERUP_TYPES.TRIPLE, 0.4],
+      [POWERUP_TYPES.ROCKET, 0.2],
+      [POWERUP_TYPES.SHIELD, 0.2],
+      [POWERUP_TYPES.FREEZE, 0.2],
+    ];
+    let r = Math.random();
+    let type = weighted[0][0];
+    for (const [t, w] of weighted) {
+      if (r < w) { type = t; break; }
+      r -= w;
+    }
     this.spawn(type);
   }
 

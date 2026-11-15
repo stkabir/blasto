@@ -41,6 +41,7 @@ export interface BossTypeConfig {
   radius?: number;
 }
 
+/** `hp` here is legacy/reference only: real boss HP comes from getBossHp() (systems/difficulty.ts). */
 export const BOSS_TYPES: Record<BossTypeKey, BossTypeConfig> = {
   horizontal: {
     id: 'horizontal',
@@ -73,23 +74,20 @@ export const BOSS_TYPES: Record<BossTypeKey, BossTypeConfig> = {
     width: 90,
     height: 50,
   },
-  stationary: {
-    id: 'stationary',
-    name: 'Fortaleza',
-    hp: 500,
-    speed: 0,
-    bulletSpeed: 200,
-    fireInterval: 700,
-    width: 140,
-    height: 90,
+  serpent: {
+    id: 'serpent',
+    name: 'Serpiente',
+    hp: 400,
+    speed: 110,
+    bulletSpeed: 220,
+    fireInterval: 900,
+    width: 36,
+    height: 36,
   },
 };
 
 export const BOSS_POINTS_BONUS = 5000;
 
-export function getBossHP(baseHP: number, wave: number): number {
-  return Math.floor(baseHP * (1 + wave * 0.05));
-}
 
 export const POWERUP_TYPES: Record<string, PowerUpType> = {
   TRIPLE: { id: 'triple', name: 'Triple', duration: 10000, color: '#22d3ee', icon: '⚡' },
@@ -113,77 +111,189 @@ export const SAVE_KEY = 'blasto_savedGame';
 
 export const SHIP_COLORS = ['#22d3ee', '#e879f9', '#a3e635', '#818cf8', '#facc15', '#fb923c', '#f43f5e', '#cbd5e1', '#10b981', '#8b5cf6'];
 
+// ---------- Ship rendering helpers (vector/neón) ----------
+// Each design builds its hull as the current path and calls fillStrokeShip(),
+// which paints: tinted metal gradient → top-left sheen (clipped) → neon rim
+// (wide soft pass + crisp pass) → thin inner highlight. No shadowBlur.
+
+function shipMix(hex: string, target: string, t: number): string {
+  const a = parseInt(hex.slice(1, 7), 16);
+  const b = parseInt(target.slice(1, 7), 16);
+  const ch = (n: number, s: number) => (n >> s) & 255;
+  const m = (s: number) => Math.round(ch(a, s) + (ch(b, s) - ch(a, s)) * t);
+  return `rgb(${m(16)}, ${m(8)}, ${m(0)})`;
+}
+
+function shipAlpha(hex: string, alpha: number): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+/** Color base de la nave (strokeStyle lo fija Player.draw antes de dibujar). */
+function shipColor(ctx: CanvasRenderingContext2D): string {
+  const c = ctx.strokeStyle;
+  return typeof c === 'string' && c.startsWith('#') ? c : '#22d3ee';
+}
+
 function fillStrokeShip(ctx: CanvasRenderingContext2D, fill: string): void {
+  const color = shipColor(ctx);
   ctx.fillStyle = fill;
   ctx.fill();
-  ctx.shadowColor = ctx.strokeStyle as string;
-  ctx.shadowBlur = 12;
+
+  // Brillo especular arriba a la izquierda, recortado al casco.
+  ctx.save();
+  ctx.clip();
+  const sheen = ctx.createRadialGradient(-6, -10, 0, -6, -10, 22);
+  sheen.addColorStop(0, 'rgba(255, 255, 255, 0.32)');
+  sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(-30, -30, 60, 60);
+  ctx.restore();
+
+  // Borde neón: pasada ancha y suave + pasada nítida.
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = shipAlpha(color, 0.28);
+  ctx.lineWidth = 5;
   ctx.stroke();
-  ctx.shadowBlur = 0;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.lineWidth = 0.6;
+  ctx.stroke();
+  ctx.restore();
 }
 
 function cockpit(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  const grad = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
-  grad.addColorStop(0, '#ffffff');
-  grad.addColorStop(0.5, ctx.strokeStyle as string);
-  grad.addColorStop(1, 'rgba(0,0,0,0.6)');
+  const color = shipColor(ctx);
+  // Marco.
   ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.ellipse(x, y, r * 1.15, r * 1.35, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(2, 6, 12, 0.85)';
+  ctx.fill();
+  // Cristal.
+  const grad = ctx.createLinearGradient(x, y - r, x, y + r);
+  grad.addColorStop(0, shipMix(color, '#ffffff', 0.55));
+  grad.addColorStop(0.45, color);
+  grad.addColorStop(1, shipMix(color, '#000000', 0.6));
+  ctx.beginPath();
+  ctx.ellipse(x, y, r * 0.85, r * 1.05, 0, 0, Math.PI * 2);
   ctx.fillStyle = grad;
+  ctx.fill();
+  // Reflejo.
+  ctx.beginPath();
+  ctx.ellipse(x - r * 0.3, y - r * 0.4, r * 0.22, r * 0.38, -0.4, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
   ctx.fill();
 }
 
+/** Metal tintado con el color de la nave: claro arriba, casi negro en la cola. */
 function bodyFill(ctx: CanvasRenderingContext2D, r: number): string {
+  const color = shipColor(ctx);
   const grad = ctx.createLinearGradient(0, -r, 0, r);
-  grad.addColorStop(0, 'rgba(255,255,255,0.25)');
-  grad.addColorStop(0.5, 'rgba(15,24,36,0.85)');
-  grad.addColorStop(1, 'rgba(5,8,13,0.95)');
+  grad.addColorStop(0, shipMix(color, '#0b1220', 0.42));
+  grad.addColorStop(0.5, shipMix(color, '#060b14', 0.74));
+  grad.addColorStop(1, '#03060b');
   return grad as unknown as string;
 }
 
-function drawTriangle(ctx: CanvasRenderingContext2D, r: number): void {
+type ShipPt = [number, number];
+
+/** Construye un polígono (en unidades de radio) como path actual. */
+function shipPoly(ctx: CanvasRenderingContext2D, r: number, pts: ShipPt[]): void {
   ctx.beginPath();
-  ctx.moveTo(0, -r);
-  ctx.lineTo(-r * 0.8, r * 0.6);
-  ctx.lineTo(-r * 0.45, r * 0.4);
-  ctx.lineTo(0, r * 0.55);
-  ctx.lineTo(r * 0.45, r * 0.4);
-  ctx.lineTo(r * 0.8, r * 0.6);
+  pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x * r, y * r) : ctx.lineTo(x * r, y * r)));
   ctx.closePath();
-  fillStrokeShip(ctx, bodyFill(ctx, r));
-  ctx.beginPath();
-  ctx.moveTo(0, -r * 0.5);
-  ctx.lineTo(-r * 0.2, r * 0.2);
-  ctx.lineTo(r * 0.2, r * 0.2);
-  ctx.closePath();
-  ctx.fillStyle = (ctx.strokeStyle as string);
-  ctx.globalAlpha = 0.35;
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  cockpit(ctx, 0, -r * 0.05, r * 0.22);
 }
 
-function drawDiamond(ctx: CanvasRenderingContext2D, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(0, -r);
-  ctx.lineTo(-r * 0.7, 0);
-  ctx.lineTo(0, r * 0.8);
-  ctx.lineTo(r * 0.7, 0);
-  ctx.closePath();
+function mirrorPts(pts: ShipPt[]): ShipPt[] {
+  return pts.map(([x, y]) => [-x, y] as ShipPt).reverse();
+}
+
+/** Pieza del casco: polígono + relleno metálico + borde neón. */
+function shipPart(ctx: CanvasRenderingContext2D, r: number, pts: ShipPt[]): void {
+  shipPoly(ctx, r, pts);
   fillStrokeShip(ctx, bodyFill(ctx, r));
-  ctx.beginPath();
-  ctx.moveTo(0, -r * 0.6);
-  ctx.lineTo(-r * 0.4, 0);
-  ctx.lineTo(0, r * 0.45);
-  ctx.lineTo(r * 0.4, 0);
-  ctx.closePath();
-  ctx.strokeStyle = ctx.strokeStyle;
-  ctx.globalAlpha = 0.6;
+}
+
+/** Relleno de acento semitransparente en el color de la nave. */
+function shipAccent(ctx: CanvasRenderingContext2D, r: number, pts: ShipPt[], alpha: number): void {
+  shipPoly(ctx, r, pts);
+  ctx.save();
+  ctx.fillStyle = shipColor(ctx);
+  ctx.globalAlpha *= alpha;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Líneas de panel finas. */
+function shipLines(ctx: CanvasRenderingContext2D, r: number, segs: ShipPt[][], alpha: number = 0.45): void {
+  ctx.save();
+  ctx.strokeStyle = shipAlpha(shipColor(ctx), alpha);
   ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (const seg of segs) seg.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x * r, y * r) : ctx.lineTo(x * r, y * r)));
   ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.lineWidth = 2;
-  cockpit(ctx, 0, -r * 0.1, r * 0.2);
+  ctx.restore();
+}
+
+/** Caza ligero: fuselaje fino, alas en flecha y cañones en las puntas. */
+function drawInterceptor(ctx: CanvasRenderingContext2D, r: number): void {
+  const wing: ShipPt[] = [[-0.12, -0.05], [-0.86, 0.38], [-0.86, 0.56], [-0.12, 0.44]];
+  const cannon: ShipPt[] = [[-0.93, -0.32], [-0.83, -0.32], [-0.83, 0.52], [-0.93, 0.52]];
+  shipPart(ctx, r, wing);
+  shipPart(ctx, r, mirrorPts(wing));
+  shipPart(ctx, r, cannon);
+  shipPart(ctx, r, mirrorPts(cannon));
+  shipPart(ctx, r, [[0, -1], [0.14, -0.55], [0.18, 0.2], [0.27, 0.62], [0, 0.74], [-0.27, 0.62], [-0.18, 0.2], [-0.14, -0.55]]);
+  shipLines(ctx, r, [[[0, 0.05], [0, 0.6]], [[-0.7, 0.42], [-0.2, 0.18]], [[0.7, 0.42], [0.2, 0.18]]]);
+  shipAccent(ctx, r, [[-0.6, 0.27], [-0.3, 0.1], [-0.3, 0.2], [-0.6, 0.38]], 0.4);
+  shipAccent(ctx, r, mirrorPts([[-0.6, 0.27], [-0.3, 0.1], [-0.3, 0.2], [-0.6, 0.38]]), 0.4);
+  cockpit(ctx, 0, -r * 0.27, r * 0.15);
+}
+
+/** Ala delta con derivas dobles y canards junto a la cabina. */
+function drawRaptor(ctx: CanvasRenderingContext2D, r: number): void {
+  shipPart(ctx, r, [[0, -1], [0.22, -0.45], [0.95, 0.48], [0.56, 0.62], [0.3, 0.5], [0, 0.64], [-0.3, 0.5], [-0.56, 0.62], [-0.95, 0.48], [-0.22, -0.45]]);
+  const canard: ShipPt[] = [[-0.15, -0.5], [-0.44, -0.3], [-0.17, -0.28]];
+  shipPart(ctx, r, canard);
+  shipPart(ctx, r, mirrorPts(canard));
+  const fin: ShipPt[] = [[-0.38, 0.02], [-0.3, 0.02], [-0.28, 0.6], [-0.42, 0.56]];
+  shipAccent(ctx, r, fin, 0.55);
+  shipAccent(ctx, r, mirrorPts(fin), 0.55);
+  shipLines(ctx, r, [[[-0.62, 0.4], [0, -0.12], [0.62, 0.4]], [[0, -0.12], [0, 0.55]]]);
+  cockpit(ctx, 0, -r * 0.4, r * 0.16);
+}
+
+/** Cañonera pesada: cuerpo blindado y dos góndolas con motor y cañón. */
+function drawTitan(ctx: CanvasRenderingContext2D, r: number): void {
+  const strut: ShipPt[] = [[-0.62, -0.02], [-0.3, -0.1], [-0.3, 0.22], [-0.62, 0.28]];
+  shipPart(ctx, r, strut);
+  shipPart(ctx, r, mirrorPts(strut));
+  const barrel: ShipPt[] = [[-0.81, -0.9], [-0.69, -0.9], [-0.69, -0.45], [-0.81, -0.45]];
+  shipPart(ctx, r, barrel);
+  shipPart(ctx, r, mirrorPts(barrel));
+  const pod: ShipPt[] = [[-0.96, -0.32], [-0.75, -0.52], [-0.55, -0.34], [-0.55, 0.6], [-0.96, 0.6]];
+  shipPart(ctx, r, pod);
+  shipPart(ctx, r, mirrorPts(pod));
+  shipPart(ctx, r, [[0, -0.82], [0.32, -0.55], [0.38, 0.5], [0.2, 0.74], [-0.2, 0.74], [-0.38, 0.5], [-0.32, -0.55]]);
+  shipLines(ctx, r, [[[-0.34, -0.18], [0.34, -0.18]], [[-0.36, 0.22], [0.36, 0.22]], [[-0.86, -0.1], [-0.65, -0.1]], [[0.86, -0.1], [0.65, -0.1]], [[-0.86, 0.3], [-0.65, 0.3]], [[0.86, 0.3], [0.65, 0.3]]]);
+  shipAccent(ctx, r, [[-0.12, 0.3], [0.12, 0.3], [0.1, 0.6], [-0.1, 0.6]], 0.45);
+  cockpit(ctx, 0, -r * 0.45, r * 0.14);
+}
+
+/** Alas con flecha hacia adelante, cañón central largo y cabina retrasada. */
+function drawMantis(ctx: CanvasRenderingContext2D, r: number): void {
+  const wing: ShipPt[] = [[-0.14, 0.22], [-0.86, -0.56], [-0.98, -0.4], [-0.42, 0.56], [-0.16, 0.56]];
+  shipPart(ctx, r, wing);
+  shipPart(ctx, r, mirrorPts(wing));
+  shipAccent(ctx, r, [[-0.2, 0.22], [-0.82, -0.46], [-0.88, -0.38], [-0.3, 0.32]], 0.45);
+  shipAccent(ctx, r, mirrorPts([[-0.2, 0.22], [-0.82, -0.46], [-0.88, -0.38], [-0.3, 0.32]]), 0.45);
+  shipPart(ctx, r, [[-0.06, -1], [0.06, -1], [0.08, -0.6], [-0.08, -0.6]]);
+  shipPart(ctx, r, [[0, -0.72], [0.17, -0.4], [0.21, 0.45], [0.13, 0.82], [-0.13, 0.82], [-0.21, 0.45], [-0.17, -0.4]]);
+  shipLines(ctx, r, [[[0, -0.55], [0, -0.15]], [[-0.15, 0.4], [0.15, 0.4]]]);
+  cockpit(ctx, 0, r * 0.05, r * 0.15);
 }
 
 function drawWing(ctx: CanvasRenderingContext2D, r: number): void {
@@ -207,49 +317,6 @@ function drawWing(ctx: CanvasRenderingContext2D, r: number): void {
   cockpit(ctx, 0, -r * 0.2, r * 0.25);
 }
 
-function drawHexagon(ctx: CanvasRenderingContext2D, r: number): void {
-  ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 3) * i - Math.PI / 2;
-    const x = Math.cos(angle) * r;
-    const y = Math.sin(angle) * r;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  fillStrokeShip(ctx, bodyFill(ctx, r));
-  ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 3) * i - Math.PI / 2;
-    const x = Math.cos(angle) * r * 0.55;
-    const y = Math.sin(angle) * r * 0.55;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  ctx.globalAlpha = 0.5;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.lineWidth = 2;
-  cockpit(ctx, 0, 0, r * 0.28);
-}
-
-function drawStar(ctx: CanvasRenderingContext2D, r: number): void {
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const angle = (Math.PI / 5) * i - Math.PI / 2;
-    const radius = i % 2 === 0 ? r : r * 0.45;
-    const x = Math.cos(angle) * radius;
-    const y = Math.sin(angle) * radius;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  fillStrokeShip(ctx, bodyFill(ctx, r));
-  cockpit(ctx, 0, 0, r * 0.3);
-}
-
 function drawCrescent(ctx: CanvasRenderingContext2D, r: number): void {
   ctx.save();
   ctx.beginPath();
@@ -261,109 +328,19 @@ function drawCrescent(ctx: CanvasRenderingContext2D, r: number): void {
   cockpit(ctx, -r * 0.2, 0, r * 0.2);
 }
 
-function drawCrux(ctx: CanvasRenderingContext2D, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(0, -r);
-  ctx.lineTo(r * 0.25, -r * 0.2);
-  ctx.lineTo(r * 0.85, 0);
-  ctx.lineTo(r * 0.25, r * 0.2);
-  ctx.lineTo(0, r * 0.85);
-  ctx.lineTo(-r * 0.25, r * 0.2);
-  ctx.lineTo(-r * 0.85, 0);
-  ctx.lineTo(-r * 0.25, -r * 0.2);
-  ctx.closePath();
-  fillStrokeShip(ctx, bodyFill(ctx, r));
-  cockpit(ctx, 0, 0, r * 0.22);
-}
-
-function drawPhoenix(ctx: CanvasRenderingContext2D, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(0, -r);
-  ctx.lineTo(r * 0.95, -r * 0.3);
-  ctx.lineTo(r * 0.7, r * 0.1);
-  ctx.lineTo(r * 0.45, r * 0.3);
-  ctx.lineTo(0, r * 0.5);
-  ctx.lineTo(-r * 0.45, r * 0.3);
-  ctx.lineTo(-r * 0.7, r * 0.1);
-  ctx.lineTo(-r * 0.95, -r * 0.3);
-  ctx.closePath();
-  fillStrokeShip(ctx, bodyFill(ctx, r));
-  ctx.beginPath();
-  ctx.moveTo(-r * 0.85, r * 0.05);
-  ctx.lineTo(-r * 0.5, r * 0.35);
-  ctx.lineTo(r * 0.5, r * 0.35);
-  ctx.lineTo(r * 0.85, r * 0.05);
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = ctx.strokeStyle as string;
-  ctx.globalAlpha = 0.45;
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.lineWidth = 2;
-  cockpit(ctx, 0, -r * 0.2, r * 0.23);
-}
-
-function drawViper(ctx: CanvasRenderingContext2D, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(0, -r);
-  ctx.lineTo(r * 0.55, -r * 0.5);
-  ctx.lineTo(r * 0.7, r * 0.15);
-  ctx.lineTo(r * 0.35, r * 0.7);
-  ctx.lineTo(0, r * 0.85);
-  ctx.lineTo(-r * 0.35, r * 0.7);
-  ctx.lineTo(-r * 0.7, r * 0.15);
-  ctx.lineTo(-r * 0.55, -r * 0.5);
-  ctx.closePath();
-  fillStrokeShip(ctx, bodyFill(ctx, r));
-  ctx.beginPath();
-  ctx.moveTo(0, -r * 0.3);
-  ctx.lineTo(r * 0.25, r * 0.1);
-  ctx.lineTo(-r * 0.25, r * 0.1);
-  ctx.closePath();
-  ctx.fillStyle = ctx.strokeStyle as string;
-  ctx.globalAlpha = 0.35;
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  cockpit(ctx, 0, -r * 0.15, r * 0.18);
-}
-
-function drawFalcon(ctx: CanvasRenderingContext2D, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(0, -r);
-  ctx.lineTo(r * 0.85, -r * 0.55);
-  ctx.lineTo(r * 0.5, r * 0.15);
-  ctx.lineTo(r * 0.2, r * 0.55);
-  ctx.lineTo(0, r * 0.45);
-  ctx.lineTo(-r * 0.2, r * 0.55);
-  ctx.lineTo(-r * 0.5, r * 0.15);
-  ctx.lineTo(-r * 0.85, -r * 0.55);
-  ctx.closePath();
-  fillStrokeShip(ctx, bodyFill(ctx, r));
-  ctx.beginPath();
-  ctx.moveTo(0, -r * 0.5);
-  ctx.lineTo(-r * 0.2, r * 0.1);
-  ctx.lineTo(r * 0.2, r * 0.1);
-  ctx.closePath();
-  ctx.fillStyle = ctx.strokeStyle as string;
-  ctx.globalAlpha = 0.4;
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  cockpit(ctx, 0, -r * 0.15, r * 0.2);
-}
+/** Diseño por defecto y de respaldo para ids que ya no existen. */
+export const DEFAULT_DESIGN_ID = 'wing';
 
 export const PLAYER_DESIGNS: Record<string, PlayerDesign> = {
-  triangle:  { id: 'triangle',  name: 'Triángulo',  color: '#22d3ee', draw: drawTriangle },
-  diamond:   { id: 'diamond',   name: 'Diamante',   color: '#e879f9', draw: drawDiamond },
-  wing:      { id: 'wing',      name: 'Ala',        color: '#a3e635', draw: drawWing },
-  hexagon:   { id: 'hexagon',   name: 'Hexágono',   color: '#38bdf8', draw: drawHexagon },
-  star:      { id: 'star',      name: 'Estrella',   color: '#facc15', draw: drawStar },
-  crescent:  { id: 'crescent',  name: 'Media Luna', color: '#cbd5e1', draw: drawCrescent },
-  crux:      { id: 'crux',      name: 'Cruz',       color: '#f43f5e', draw: drawCrux },
-  phoenix:   { id: 'phoenix',   name: 'Fénix',      color: '#f97316', draw: drawPhoenix },
-  viper:     { id: 'viper',     name: 'Víbora',     color: '#84cc16', draw: drawViper },
-  falcon:    { id: 'falcon',    name: 'Halcón',     color: '#38bdf8', draw: drawFalcon },
+  wing:        { id: 'wing',        name: 'Ala',         color: '#a3e635', draw: drawWing,        engines: [[-0.28, 0.42], [0.28, 0.42]], tips: [[-0.9, 0.5], [0.9, 0.5]] },
+  crescent:    { id: 'crescent',    name: 'Media Luna',  color: '#cbd5e1', draw: drawCrescent,    engines: [[-0.45, 0.55]], tips: [[-0.65, -0.75], [-0.65, 0.75]] },
+  interceptor: { id: 'interceptor', name: 'Interceptor', color: '#22d3ee', draw: drawInterceptor, engines: [[-0.13, 0.68], [0.13, 0.68]], tips: [[-0.88, -0.32], [0.88, -0.32]] },
+  raptor:      { id: 'raptor',      name: 'Raptor',      color: '#f43f5e', draw: drawRaptor,      engines: [[-0.16, 0.6], [0.16, 0.6]], tips: [[-0.95, 0.48], [0.95, 0.48]] },
+  titan:       { id: 'titan',       name: 'Titán',       color: '#f59e0b', draw: drawTitan,       engines: [[-0.75, 0.62], [0, 0.76], [0.75, 0.62]], tips: [[-0.96, 0.12], [0.96, 0.12]] },
+  mantis:      { id: 'mantis',      name: 'Mantis',      color: '#e879f9', draw: drawMantis,      engines: [[0, 0.84]], tips: [[-0.92, -0.5], [0.92, -0.5]] },
 };
 
-export const GAME_VERSION = '0.8.0';
+export const GAME_VERSION = '2.0.0';
 
 export const BULLET_STYLES: Record<string, BulletStyle> = {
   glow:      { id: 'glow',      name: 'Brillo' },

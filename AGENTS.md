@@ -1,151 +1,170 @@
 # Blasto - Agent Instructions
 
 ## Project Overview
-Blasto is a vertical arcade shooter built with TypeScript + HTML5 Canvas. ES modules, esbuild bundler.
+Blasto (v2.0.0) is a vertical arcade shooter built with TypeScript + HTML5 Canvas 2D, vector/neon look. ES modules bundled with esbuild. Web (blasto.pro) + Android (Capacitor 8).
 
 ## Project Structure
 
 ```
 src/
   core/
-    types.ts            - Shared TypeScript interfaces/types
-    constants.ts        - Game configuration, ship designs, asteroid types, etc.
-    input.ts            - Input manager (keyboard, mouse, touch)
+    types.ts              - Shared TypeScript interfaces/types
+    constants.ts          - Game config, ship designs (hull drawing), asteroid/boss/power-up types
+    input.ts              - Input manager (keyboard, mouse, touch, menu navigation)
+    debug.ts              - ?debug=1 overlay, debug keys, playtest log button
+    performance.ts        - Frame profiler + quality tiers (high/medium/low)
+    quality.ts            - Current quality settings accessor
+    screen.ts             - Cached screen size
+    utils.ts              - Helpers (getDesignSVG → rendered ship preview)
   entities/
-    player.ts           - Player ship, designs, shooting
-    asteroid.ts         - Asteroid types, physics, asteroid manager
-    boss.ts             - Boss enemies, boss manager
-    powerup.ts          - Power-up system, activation, manager
+    player.ts             - Player ship state, movement, shooting, bullet pool
+    player-render.ts      - Ship + bullet rendering, ship previews (getDesignPreview)
+    asteroid.ts           - Asteroids, wave/phase manager, spawn queue
+    boss.ts               - Boss logic (4 types incl. Serpent), BossManager, death sequence
+    boss-render.ts        - Boss rendering (vector/neon)
+    powerup.ts            - Power-ups, activation, manager
   systems/
-    collision.ts        - Collision detection + rocket tracking
-    effects.ts          - Particles, trail, explosions, shake, flash, announcements
+    collision.ts          - Collisions (spatial grid) + rockets
+    difficulty.ts         - Wave curve (CURVE), dynamic difficulty (DifficultyDirector), BOSS_TUNING
+    effects.ts            - Particles, engine trail, explosions, shake, flash, hit-stop, announcements
+    stats.ts              - Run stats (DPS, hits, escapes) + playtest log
+    glow.ts               - Cached additive glow sprites
+    audio.ts              - Procedural sound effects
+    spatial-grid.ts       - Spatial hash for collisions
+  monetization/
+    ads.ts                - AdMob banner + rewarded ad (native only)
   ui/
-    leaderboard.ts      - Local (localStorage) + global (API) leaderboard
-    customization.ts    - Ship design/color/bullet style selector UI
-    powerup-indicator.ts - Power-up icon DOM management
-  background.ts         - Parallax starfield
-  main.ts               - Entry point, Game orchestrator class
-dist/
-  game.min.js           - Production bundle (esbuild output)
-css/
-  styles.css            - UI styles (HUD, screens, leaderboard, customization)
-index.html              - Production entry point
-index.dev.html          - Dev entry point (loads dist/game.js from dev server)
-build.js                - esbuild production build script
-dev.js                  - esbuild dev server script
+    leaderboard.ts        - Local (localStorage) + global (API) leaderboard
+    customization.ts      - Personalizar screen (color, ships, shots, background, AJUSTES)
+    powerup-indicator.ts  - Power-up icon DOM management
+    logo.ts               - Logo SVGs
+  background.ts           - Parallax backgrounds
+  main.ts                 - Entry point, Game orchestrator class
+css/styles.css            - UI styles
+index.html                - Production entry point (dist/game.min.js)
+index.dev.html            - Dev entry point (dist/game.js, gitignored)
+build.js                  - esbuild build (dev + prod bundles, copies to www/)
 ```
 
 ## Development Workflow
+- `pnpm run build` → `dist/game.js` (dev) + `dist/game.min.js` (prod), copied to `www/`.
+- `pnpm run watch` → rebuild on change. Serve the folder statically and open `index.dev.html` (or `index.html`).
+- Type check: `pnpm exec tsc --noEmit`.
+- Balance tooling: open with `?debug=1` (see Debug below).
 
-### Dev Server (recommended)
-- Run `pnpm run dev` → starts esbuild dev server at `http://localhost:3000`
-- Open `http://localhost:3000/index.dev.html`
-- Hot reload on file changes
+## Android
+- App ID `pro.blasto.game`, portrait, fullscreen immersive, screen kept on.
+- JDK 21 + Android SDK (`android/local.properties`).
+- Release signing: `android/app/blasto-release.jks` + `android/app/release-signing.properties` (never commit).
+- Build: `pnpm run build` → `pnpm exec cap sync android` → `cd android && .\gradlew assembleRelease` (APK) / `bundleRelease` (AAB).
+- Full procedure in `RELEASE.md`. Current: versionName 2.0.0, versionCode 13.
 
-### Production Build
-- Run `pnpm run build` → outputs to `dist/game.min.js` + copies to `www/`
-- `pnpm run watch` → watch mode for production
-- Type check: `pnpm exec tsc --noEmit`
-
-## Android APK
-
-### Prerequisites
-- Android Studio (for SDK + build tools)
-- Java JDK 17
-
-### Build APK
-1. `pnpm run cap-sync` — builds JS + syncs to Android project
-2. Open `android/` in Android Studio
-3. Build → Build APK(s)
-4. Output at `android/app/build/outputs/apk/debug/app-debug.apk`
-
-### Capacitor Config
-- App ID: `pro.blasto.game`
-- Portrait + fullscreen immersive mode
-- Keep screen on during gameplay
-
-## Game Balance
+## Game Balance (details in `BALANCE.md`)
 
 ### Player
-- Fire rate: 33ms (30 bullets/sec)
-- Bullet damage: 1
-- Speed: 350 px/s
+- `fireRate` 25 ms, but with the 16.7 ms fixed step it fires every ~33 ms (≈30/s). Reference DPS 30.
+- Bullet damage 1, speed 350 px/s, radius 18.
 
 ### Asteroids
-| Type   | HP  | fallSpeed | Notes |
-|--------|-----|-----------|-------|
-| LIGHT  | 10  | 70 px/s   | Split: none |
-| MED    | 20  | 50 px/s   | Split: 2x LIGHT |
-| BLUE   | 35  | 50 px/s   | Split: 2x MED |
-| PURPLE | 50  | 40 px/s   | Split: 2x BLUE |
-| RED    | 100 | 30 px/s   | Split: 2x PURPLE |
+| Type   | HP  | fallSpeed | Split | Effective HP |
+|--------|-----|-----------|-------|--------------|
+| LIGHT  | 10  | 70 px/s   | none  | 10 |
+| MED    | 20  | 50 px/s   | 2× LIGHT | 40 |
+| BLUE   | 35  | 50 px/s   | 2× MED | 115 |
+| PURPLE | 50  | 40 px/s   | 2× BLUE | 280 |
+| RED    | 100 | 30 px/s   | 2× PURPLE | 660 |
 
-### Asteroid Spawn Probabilities
-- LIGHT: 40%, MED: 30%, BLUE: 20%, PURPLE: 6%, RED: 4%
+### Waves & Spawning (`src/systems/difficulty.ts` › `CURVE`)
+- Phase budget (effective HP) = `90 × waveMult × phaseMult[1.0, 1.3, 1.6] × dda`, sawtooth `waveMult = (1 + 0.6·block) × (1 + 0.1·posInBlock)` (blocks of 5 waves).
+- Types unlock at waves LIGHT/MED 1, BLUE 3, PURPLE 7, RED 12; phase 1 never uses the heaviest unlocked type.
+- Spawn gap = effHP / (pressure × 30), clamped 250–2500 ms, ±15 %. Pressure 0.55 → 1.0 (+0.025/wave).
+- Phase pause 600 ms (waves 1-3) / 1000 ms; wave pause 1500 ms. Queue runs in game time; X from lanes (never the last 2).
 
-### Boss
-- Appears every: 1000 points
-- HP: 350, Speed: 100 px/s
-- Fires every 0.6s at 225 px/s
+### Dynamic Difficulty (`DifficultyDirector`)
+- Factor 0.8–1.3, max ±0.05 per phase (EMA). Inputs: escapes/spawned, hits taken, clear time vs expected.
+- Scales asteroid budget, spawn pressure, boss HP and boss fire rate. Continue → −0.1. Saved as `blasto_skill` (next run clamped 0.85–1.15).
 
-### Power-up Durations
-- TRIPLE: 10s, ROCKET: instant, SHIELD: 10s, FREEZE: 8s, LIFE: until hit
+### Start Wave
+- Block starts 1/6/11/16/21/26, unlocked when reached (`blasto_bestWave`), chosen in Personalizar → AJUSTES (`blasto_startWave`). Start button shows the chosen wave. Score starts at 0 + free TRIPLE.
 
-### Score System
-- 1 point per bullet hit
-- Score accumulates from damage, not kills
+### Bosses (`BOSS_TUNING`, `src/entities/boss.ts`, `src/entities/boss-render.ts`)
+- Phase 3 of every 5th wave. First four: horizontal → pattern → asteroid_spawner → serpent, then random without repeat.
+- `HP = 30 × TTK(wave) × hitFactor × dda`, TTK 12 s (wave 5) → 25 s (wave 30). `BOSS_TYPES.hp` is legacy.
+- Phase 2 below 50 % HP ("¡FURIA!"): 15 % faster fire + pattern change. +5000 points on kill.
 
-## Leaderboards
+| Type | hitFactor | Attack | Phase 2 |
+|------|-----------|--------|---------|
+| horizontal (Jefe Alien) | 0.70 | 1 shot / 600 ms @225 | 2 shots in a V |
+| pattern (Nave de Asalto) | 0.75 | 3-way / 800 ms @250 | 5-way |
+| asteroid_spawner (Asteroide Madre) | 0.90 | MED every 2 s | every 1.4 s |
+| serpent (Serpiente) | 0.80 | 3-way from head / 900 ms @220 + body drop every 2.4 s | 5-way, drops every 1.6 s, faster zigzag |
 
-### Local Leaderboard
-- `localStorage` key `blasto_leaderboard`
-- Top 5 entries, sorted by score desc
+- Serpent: head + 9 segments following the head trail (`SERPENT`). HP 40 % head / 60 % segments; each destroyed segment +6 % speed; killing the head kills the boss.
+- Entry animation 1.2 s (no firing), muzzle glow during the last ~30 % of the fire timer, hit flash, 1.2 s death sequence + 0.55 s slow-mo. No on-screen boss name or HP bar.
+- Boss timers use game time (not `Date.now()`).
 
-### Global Leaderboard
-- API: `https://api.blasto.pro/api/`
-- Endpoints: `/api/get-leaderboard`, `/api/submit-score`
+### Power-ups
+- Every 10 kills: LIFE 8 % (if not active), else 15 % regular. Regular weights: TRIPLE 40 %, ROCKET 20 %, SHIELD 20 %, FREEZE 20 %.
+- Need 7 hits to activate. Durations: TRIPLE 10 s, ROCKET instant, SHIELD 10 s, FREEZE 8 s, LIFE until hit.
 
-## Customization System
+### Score
+- Bullet hit: 1. Asteroid destroyed: HP × 3. Boss: +5000. These are multiplied by `1 + wave × 0.05`. Phase/wave complete: +3000 each. New 5-wave block: +10000.
 
-### Ship Designs
-| ID       | Name       | Default Color |
-|----------|------------|---------------|
-| triangle | Triángulo  | #22d3ee       |
-| diamond  | Diamante   | #e879f9       |
-| wing     | Ala        | #a3e635       |
-| hexagon  | Hexágono   | #38bdf8       |
+### Continue & Score Submission
+- One continue per run (native: rewarded ad; web: free).
+- Score saved/submitted once per run: on final death, or when leaving the game-over screen (restart, menu, app backgrounded).
 
-### Bullet Styles
-| ID        | Name    |
-|-----------|---------|
-| glow      | Brillo  |
-| elongated | Alargado |
-| dual      | Doble   |
+### Monetization
+- Ads only (AdMob banner + rewarded continue). No in-app purchases; all ships, shots and backgrounds are free.
+- Google login lives in branch `feature/google-login` (disabled, not shipped).
+
+### Debug (`?debug=1`, `src/core/debug.ts`)
+- Overlay: wave/phase, queue, DPS, DDA, hits/escapes, FPS/tier, boss HP + TTK. Keys: N next wave, B boss (1-4 picks type), G god mode, K kill all.
+- Playtest log per phase in `blasto_playtest` (last 20 runs) + "Copiar log" button.
+
+## Visual Style
+- Vector/neon 2D. Glows use cached additive sprites (`src/systems/glow.ts`), no per-frame `shadowBlur`. Glows/particles are reduced on the low quality tier.
+- Ship hulls are drawn by each design's `draw()` with shared helpers (`fillStrokeShip`, `bodyFill`, `cockpit`, `shipPart`) in `constants.ts`; engines/nav lights come from each design's `engines`/`tips`.
+
+## Customization
+### Ships
+| ID | Name | Default Color |
+|----|------|---------------|
+| wing | Ala | #a3e635 |
+| crescent | Media Luna | #cbd5e1 |
+| interceptor | Interceptor | #22d3ee |
+| raptor | Raptor | #f43f5e |
+| titan | Titán | #f59e0b |
+| mantis | Mantis | #e879f9 |
+
+Default/fallback design: `wing` (`DEFAULT_DESIGN_ID`). Unknown ids (localStorage, leaderboard) fall back to it. Previews are rendered from the same `design.draw` via `getDesignPreview()`.
+
+### Shots
+`glow` Brillo · `elongated` Alargado · `dual` Doble · `beam` Láser · `spark` Chispa · `vortex` Vórtice · `plasma` Plasma.
 
 ### localStorage Keys
-- `blasto_playerDesign`, `blasto_playerColor`, `blasto_bulletStyle`
-- `blasto_playerName`, `blasto_leaderboard`
+- `blasto_playerName`, `blasto_high`, `blasto_leaderboard`
+- `blasto_playerDesign`, `blasto_playerColor`, `blasto_bulletStyle`, `blasto_background`
+- `blasto_bestWave`, `blasto_startWave`, `blasto_skill`, `blasto_savedGame`, `blasto_playtest`
 
-## Deployment
+## Leaderboards
+- Local: `blasto_leaderboard`, top 5 by score.
+- Global: `https://api.blasto.pro` — `GET /api/get-leaderboard?limit=100`, `POST /api/submit-score`. 4 s timeout, 60 s cache.
 
-### Frontend (blasto.pro)
-- Docker: nginx:alpine serving index.html + dist/ + css/
-- Build: `pnpm build`
+## Deployment (blasto.pro)
+- Docker: nginx:alpine serving `index.html` + `dist/` + `css/`.
 
 ## Commands
 ```bash
-pnpm install       # Install dependencies (ALWAYS use pnpm)
-pnpm run dev       # Dev server with hot reload
-pnpm run build     # Production build
-pnpm run watch     # Watch mode
-pnpm run cap-sync  # Build + sync to Capacitor Android
-pnpm exec tsc --noEmit  # Type check
+pnpm install                 # Install dependencies (ALWAYS use pnpm)
+pnpm run build               # Dev + production bundles
+pnpm run watch               # Watch mode
+pnpm exec tsc --noEmit       # Type check
+pnpm exec cap sync android   # Sync web build into the Android project
 ```
 
 **IMPORTANT:** This project uses pnpm.
 
 ## Git Ignore Notes
-- `node_modules/` is gitignored
-- `index.dev.html` is gitignored
-- `dist/`, `www/` are gitignored (generated)
-- `android/` is NOT gitignored (Capacitor project)
+- `node_modules/`, `dist/`, `www/`, `index.dev.html`, `docs/`, `.claude/` are gitignored.
+- `android/` is gitignored except files already tracked (Gradle files, manifest, Java sources); new native files need `git add -f`.

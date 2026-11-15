@@ -89,6 +89,7 @@
             <div class="hud-item">
                 <span class="label">PTS</span>
                 <span id="score">0</span>
+                <span id="wave-label" class="label wave-label"></span>
             </div>
             <div class="hud-item">
                 <span class="label">RÉCORD</span>
@@ -105,12 +106,11 @@
             <button id="resume-btn" class="menu-btn primary-btn hidden">Continuar partida</button>
             <button id="start-btn" class="menu-btn primary-btn">Iniciar</button>
             <button id="design-toggle" class="menu-btn">Personalizar</button>
-            <button id="shop-btn" class="menu-btn">Tienda</button>
             <button id="how-to-play-btn" class="menu-btn">Cómo Jugar</button>
             <button id="leaderboard-btn" class="menu-btn">Clasificación</button>
             <div id="start-footer">
                 <span id="company-name">Stay True</span>
-                <span id="game-version">v1.5.0</span>
+                <span id="game-version">v2.0.0</span>
             </div>
             <!-- <a id="download-apk" href="https://github.com/stkabir/blasto/releases/download/v1.3.7/app-release.apk" target="_blank" rel="noopener">
                 Disponible para
@@ -199,13 +199,6 @@
                 </div>
             </div>
             <button id="leaderboard-back-btn" class="screen-back-btn">Volver</button>
-        </div>
-        <div id="shop-screen" class="hidden">
-            <div class="screen-content">
-                <h1 style="color: var(--flame); text-shadow: 0 0 20px var(--flame);">TIENDA</h1>
-                <div id="shop-list"></div>
-            </div>
-            <button id="shop-back-btn" class="screen-back-btn">Volver</button>
         </div>
     </div>
     <script src="dist/game.min.js"></script>

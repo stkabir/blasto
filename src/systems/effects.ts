@@ -1,6 +1,7 @@
 import type { TrailParticle, Explosion, ExplosionParticle, FloatingText, Announcement, SpeedLine, Shockwave } from '../core/types.js';
 import type { Player } from '../entities/player.js';
 import { getQualitySettings } from '../core/quality.js';
+import { PLAYER_DESIGNS, DEFAULT_DESIGN_ID } from '../core/constants.js';
 
 const particlePool: ExplosionParticle[] = [];
 
@@ -27,6 +28,8 @@ export interface EffectsState {
   flashAlpha: number;
   speedLines: SpeedLine[];
   speedLineTimer: number;
+  /** ms de congelamiento breve (hit-stop) tras un impacto fuerte. */
+  hitStopMs: number;
 }
 
 export function createEffectsState(): EffectsState {
@@ -42,24 +45,27 @@ export function createEffectsState(): EffectsState {
     flashAlpha: 0,
     speedLines: [],
     speedLineTimer: 0,
+    hitStopMs: 0,
   };
 }
 
+/** Estela de los motores: partículas pequeñas del color de la nave, una por tobera. */
 export function addTrailParticle(effects: EffectsState, player: Player): void {
   if (!getQualitySettings().trailParticles) return;
-  for (let i = 0; i < 3; i++) {
+  const design = PLAYER_DESIGNS[player.designId] || PLAYER_DESIGNS[DEFAULT_DESIGN_ID];
+  const r = player.radius;
+  for (const [ex, ey] of design.engines) {
     if (effects.playerTrail.length >= effects.maxTrailParticles) {
       effects.playerTrail.shift();
     }
-    const isCore = i === 0;
     effects.playerTrail.push({
-      x: player.x + (Math.random() - 0.5) * (isCore ? 4 : 12),
-      y: player.y + player.radius * 0.6 + (Math.random() - 0.5) * 2,
-      vx: (Math.random() - 0.5) * (isCore ? 12 : 40),
-      vy: 60 + Math.random() * 60,
-      alpha: isCore ? 1 : 0.6,
-      size: isCore ? 3 + Math.random() * 2 : 1.5 + Math.random() * 2,
-      color: isCore ? '#ffffff' : player.color,
+      x: player.x + ex * r + (Math.random() - 0.5) * 3,
+      y: player.y + ey * r + r * 0.5,
+      vx: (Math.random() - 0.5) * 18,
+      vy: 90 + Math.random() * 60,
+      alpha: 0.55,
+      size: 1.1 + Math.random() * 0.9,
+      color: player.color,
     });
   }
 }
@@ -69,7 +75,7 @@ export function updateTrail(effects: EffectsState, dt: number): void {
     const p = effects.playerTrail[i];
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    p.alpha -= dt * 3.5;
+    p.alpha -= dt * 2.6;
     p.size *= 0.97;
     if (p.alpha <= 0) {
       effects.playerTrail.splice(i, 1);
@@ -107,7 +113,7 @@ export function drawTrail(ctx: CanvasRenderingContext2D, effects: EffectsState):
   ctx.globalCompositeOperation = 'lighter';
   for (const p of effects.playerTrail) {
     const sp = getTrailSprite(p.color);
-    const scale = p.size / 3;
+    const scale = p.size / 4;
     const size = TRAIL_SPRITE_RADIUS * 2 * scale;
     ctx.globalAlpha = p.alpha;
     ctx.drawImage(sp, p.x - size * 0.5, p.y - size * 0.5, size, size);

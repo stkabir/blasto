@@ -1,148 +1,57 @@
-# Blasto v1.6.0 — Open Test Release Cheatsheet
+# Blasto — Cómo publicar una versión
 
-> Procedimiento de release usado para pasar de **Closed Test** a **Open Test** en Google Play.
-> Reaplicar en cada nuevo release.
+Versión actual: **2.0.0** (versionCode **13**).
 
----
+## 1. Antes de empezar
+- Working tree limpio en `main`, con todo commiteado.
+- JDK 21 instalado (`java -version`); Capacitor 8 lo requiere.
+- Android SDK instalado y `android/local.properties` con `sdk.dir`.
+- Keystore en `android/app/blasto-release.jks` y credenciales en `android/app/release-signing.properties`. Ninguno de los dos se commitea.
 
-## 1. Pre-flight
+## 2. Versión
+- `android/app/build.gradle`:
+  - `versionCode`: entero que **siempre** debe ser mayor que el último subido a Play Console;
+  - `versionName`: semver.
+- La misma `versionName` va en:
+  - `package.json` (`version`);
+  - `src/core/constants.ts` (`GAME_VERSION`);
+  - `index.html` (`#game-version`).
 
-- Working tree limpio en `main`
-- Todos los cambios commiteados y pusheados
-- Última versión en producción verificada en Google Play Console
-- Java JDK 17 instalado (`java -version`)
-- Android SDK + build-tools instalados
-- Keystore presente en `android/app/blasto-release.jks`
-- `android/app/release-signing.properties` con las credenciales
-
-## 2. Limpieza de archivos no productivos
-
-Archivos que NO deben ir al release:
-
-```powershell
-# IDE local
-Remove-Item -Recurse -Force "android/.idea"
-Get-ChildItem -Path "android" -Recurse -Filter "*.iml" -ErrorAction SilentlyContinue | Remove-Item -Force
-
-# Proyecto de promo HyperFrames (externo al juego)
-Remove-Item -Recurse -Force "blasto-promo"
-
-# Caches locales
-Remove-Item -Recurse -Force "android/app/build" -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force "android/.gradle" -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force "dist" -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force "www" -ErrorAction SilentlyContinue
-```
-
-Verificar `.gitignore`:
-
-```
-node_modules/
-dist/
-www/
-index.dev.html
-android/.idea/
-android/*.iml
-android/app/build/
-android/.gradle/
-android/local.properties
-android/app/release/
-blasto-promo/
-```
-
-## 3. Bump de versión
-
-Editar `android/app/build.gradle`:
-
-```gradle
-versionCode 11          // incrementar siempre
-versionName "1.6.0"     // semver
-```
-
-## 4. Build
-
+## 3. Build web + sincronizar con Android
 ```powershell
 pnpm install
-pnpm run build           # genera dist/game.min.js + copia a www/
-pnpm run cap-sync        # build + cap sync a android/
+pnpm exec tsc --noEmit     # sin errores
+pnpm run build             # dist/game.min.js + copia a www/
+pnpm exec cap sync android # copia www/ a android/app/src/main/assets/public
 ```
 
-Verificar:
-
-- `dist/game.min.js` existe
-- `www/index.html` apunta a `./dist/game.min.js`
-- `android/app/src/main/assets/public/` contiene el bundle nuevo
-
-## 5. Generar AAB firmado
-
+## 4. Generar binarios firmados
 ```powershell
 cd android
-.\gradlew bundleRelease
+.\gradlew assembleRelease  # APK: app/build/outputs/apk/release/app-release.apk
+.\gradlew bundleRelease    # AAB para Play Console: app/build/outputs/bundle/release/app-release.aab
 ```
 
-Salida:
-
-```
-android/app/build/outputs/bundle/release/app-release.aab
-```
-
-Verificar firma:
-
+Verificar la firma:
 ```powershell
-& "$env:JAVA_HOME\bin\jarsigner.exe" -verify -verbose -certs "android/app/build/outputs/bundle/release/app-release.aab" | Select-String -Pattern "jar verified"
+& "$env:JAVA_HOME\bin\jarsigner.exe" -verify "android/app/build/outputs/bundle/release/app-release.aab"
 ```
 
-Verificar tamaño (referencia v1.5.0 < 20 MB):
-
-```powershell
-Get-Item "android/app/build/outputs/bundle/release/app-release.aab" | Select-Object Name, @{N="MB";E={[math]::Round($_.Length/1MB,2)}}
-```
-
-## 6. Type check
-
-```powershell
-pnpm exec tsc --noEmit
-```
-
-Debe terminar sin errores.
-
-## 7. Commit + tag + push
-
+## 5. Commit y tag
 ```powershell
 git add -A
-git commit -m "chore: release v1.6.0"
-git tag -a v1.6.0 -m "Release v1.6.0 - Open Test"
-git push origin main
-git push origin v1.6.0
+git commit -m "chore: release v2.0.0"
+git tag -a v2.0.0 -m "Release v2.0.0"
+git push origin main --tags
 ```
 
-## 8. Subir a Google Play Console
+## 6. Play Console
+1. Abrir **Blasto** en Play Console, elegir el track y **Create new release**.
+2. Subir `app-release.aab`.
+3. Pegar las notas de `RELEASE_NOTES_v2.0.0.md`.
+4. Revisar la versión y publicar.
 
-1. https://play.google.com/console → **Blasto**
-2. **Testing → Open testing** → **Create new release**
-3. Subir `app-release.aab`
-4. Release notes (EN):
-   - "New release for open testing."
-   - "Bug fixes and stability improvements."
-5. **Review release** → **Start rollout to Open testing**
-
-## 9. Verificación post-release
-
-- Google Play Console muestra la versión `1.6.0 (11)` en *Open testing releases*
-- App aparece en la página de Open Test track
-- Probar instalación vía enlace de Open Test
-
-## Historial de releases
-
-| Versión   | versionCode | Fecha      | Track       | Notas                              |
-|-----------|-------------|------------|-------------|------------------------------------|
-| v1.3.7    | —           | —          | Closed Test | Primera versión                    |
-| v1.5.0    | 10          | 2026-05    | Closed Test | Aprobado para Open Test            |
-| v1.6.0    | 11          | 2026-06-12 | Open Test   | Primer release en Open Test        |
-
-## Troubleshooting
-
-- **`SDK location not found`** → crear `android/local.properties` con `sdk.dir=C:\\Users\\<user>\\AppData\\Local\\Android\\Sdk`
-- **`release-signing.properties not found`** → regenerar desde backup seguro (NO commitear)
-- **AAB rechaza en Play Console** → verificar que `versionCode` sea estrictamente mayor al anterior
-- **`pnpm` no encontrado** → usar `npm` o instalar pnpm con `npm i -g pnpm`
+## Problemas comunes
+- **`SDK location not found`**: crear `android/local.properties` con `sdk.dir=C:\\Users\\<user>\\AppData\\Local\\Android\\Sdk`.
+- **`release-signing.properties not found`**: restaurarlo desde el backup seguro.
+- **Play Console rechaza el AAB**: el `versionCode` tiene que ser mayor que el último subido.

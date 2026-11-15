@@ -1,62 +1,8 @@
-import { PLAYER_CONFIG, PLAYER_DESIGNS, BULLET_STYLES } from '../core/constants.js';
+import { PLAYER_CONFIG, PLAYER_DESIGNS, BULLET_STYLES, DEFAULT_DESIGN_ID } from '../core/constants.js';
 import type { PlayerBullet, Rocket, GameInput } from '../core/types.js';
-import { getQualitySettings } from '../core/quality.js';
 import { getScreenWidth, getScreenHeight } from '../core/screen.js';
 import type { AsteroidManager } from './asteroid.js';
-
-const bulletSpriteCache = new Map<string, HTMLCanvasElement>();
-
-function getGlowSprite(color: string, radius: number, scale: number, shadowBlur: number): HTMLCanvasElement {
-  const key = `glow|${color}|${radius.toFixed(1)}|${scale}|${shadowBlur}`;
-  const cached = bulletSpriteCache.get(key);
-  if (cached) return cached;
-  const r = radius * scale;
-  const pad = shadowBlur + r + 2;
-  const dim = Math.ceil(pad * 2);
-  const c = document.createElement('canvas');
-  c.width = dim;
-  c.height = dim;
-  const cx = c.getContext('2d')!;
-  cx.shadowColor = color;
-  cx.shadowBlur = shadowBlur;
-  const g = cx.createRadialGradient(pad, pad, 0, pad, pad, r);
-  g.addColorStop(0, '#ffffff');
-  g.addColorStop(0.4, color);
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  cx.fillStyle = g;
-  cx.beginPath();
-  cx.arc(pad, pad, r, 0, Math.PI * 2);
-  cx.fill();
-  bulletSpriteCache.set(key, c);
-  return c;
-}
-
-function getPlasmaSprite(color: string, radius: number): HTMLCanvasElement {
-  const key = `plasma|${color}|${radius.toFixed(1)}`;
-  const cached = bulletSpriteCache.get(key);
-  if (cached) return cached;
-  const r = radius * 1.8;
-  const pad = 28 + r + 2;
-  const dim = Math.ceil(pad * 2);
-  const c = document.createElement('canvas');
-  c.width = dim;
-  c.height = dim;
-  const cx = c.getContext('2d')!;
-  cx.shadowColor = color;
-  cx.shadowBlur = 28;
-  const g = cx.createRadialGradient(pad, pad, 0, pad, pad, r);
-  g.addColorStop(0, '#ffffff');
-  g.addColorStop(0.3, color);
-  g.addColorStop(0.7, color);
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  cx.fillStyle = g;
-  cx.globalAlpha = 0.9;
-  cx.beginPath();
-  cx.arc(pad, pad, r, 0, Math.PI * 2);
-  cx.fill();
-  bulletSpriteCache.set(key, c);
-  return c;
-}
+import { drawShip, drawPlayerBullets } from './player-render.js';
 
 const BULLET_POOL_CAPACITY = 80;
 const bulletPool: PlayerBullet[] = [];
@@ -95,6 +41,8 @@ export class Player {
   color: string;
   bulletStyle: string;
   invulnerableUntil: number = 0;
+  /** -1..1: inclinación visual según el movimiento lateral. */
+  bank: number = 0;
 
   constructor(x: number, y: number) {
     this.x = x;
@@ -104,8 +52,8 @@ export class Player {
     this.aimAngle = -Math.PI / 2;
     this.lastFireTime = 0;
     this.bullets = [];
-    this.designId = 'triangle';
-    this.color = PLAYER_DESIGNS.triangle.color;
+    this.designId = DEFAULT_DESIGN_ID;
+    this.color = PLAYER_DESIGNS[DEFAULT_DESIGN_ID].color;
     this.bulletStyle = 'dual';
   }
 
@@ -133,6 +81,7 @@ export class Player {
   update(dt: number, keys: GameInput, frozen: boolean, hasTripleActive: boolean): void {
     const speed = PLAYER_CONFIG.speed;
     const w = getScreenWidth();
+    const prevX = this.x;
 
     if (keys.touchX !== null) {
       this.x = Math.max(this.radius, Math.min(w - this.radius, keys.touchX));
@@ -147,6 +96,10 @@ export class Player {
     }
 
     this.targetX = this.x;
+    if (dt > 0) {
+      const targetBank = Math.max(-1, Math.min(1, (this.x - prevX) / dt / speed));
+      this.bank += (targetBank - this.bank) * Math.min(1, dt * 12);
+    }
 
     this.tryFire(hasTripleActive);
     this.updateBullets(dt);
@@ -219,191 +172,9 @@ export class Player {
   }
 
   draw(ctx: CanvasRenderingContext2D, hasShieldActive: boolean): void {
-    ctx.save();
-    ctx.translate(this.x, this.y);
-
-    if (hasShieldActive) {
-      ctx.beginPath();
-      ctx.arc(0, 0, this.radius + 10, 0, Math.PI * 2);
-      ctx.strokeStyle = '#34d399';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(52, 211, 153, 0.2)';
-      ctx.fill();
-    }
-
-    if (this.isInvulnerable()) {
-      ctx.globalAlpha = Math.floor(Date.now() / 150) % 2 === 0 ? 1 : 0.25;
-    }
-
-    const design = PLAYER_DESIGNS[this.designId] || PLAYER_DESIGNS.triangle;
-    ctx.strokeStyle = this.color;
-    ctx.lineWidth = 2;
-    design.draw(ctx, this.radius);
-
-    if (this.isInvulnerable()) {
-      ctx.globalAlpha = 1;
-    }
-
-    ctx.restore();
-
-    for (const b of this.bullets) {
-      this.drawBullet(ctx, b, this.color);
-    }
-  }
-
-  drawBullet(ctx: CanvasRenderingContext2D, b: PlayerBullet, color: string): void {
-    const shadowsEnabled = getQualitySettings().bulletShadows;
-    ctx.save();
-
-    switch (this.bulletStyle) {
-      case 'glow': {
-        const sp = getGlowSprite(color, b.radius, 1.5, 24);
-        const half = sp.width * 0.5;
-        ctx.drawImage(sp, b.x - half, b.y - half);
-        break;
-      }
-
-      case 'elongated': {
-        const len = 28;
-        const speed = Math.hypot(b.vx, b.vy) || 1;
-        const tx = b.x - (b.vx / speed) * len;
-        const ty = b.y - (b.vy / speed) * len;
-
-        if (shadowsEnabled) {
-          ctx.shadowColor = color;
-          ctx.shadowBlur = 14;
-        }
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 5;
-        ctx.lineCap = 'round';
-        ctx.globalAlpha = 0.35;
-        ctx.beginPath();
-        ctx.moveTo(tx, ty);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.moveTo(b.x - (b.vx / speed) * len * 0.5, b.y - (b.vy / speed) * len * 0.5);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.ellipse(b.x, b.y, b.radius * 1.1, b.radius * 0.7, 0, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-      }
-
-      case 'beam':
-        if (shadowsEnabled) {
-          ctx.shadowColor = color;
-          ctx.shadowBlur = 18;
-        }
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 6;
-        ctx.lineCap = 'round';
-        ctx.globalAlpha = 0.35;
-        ctx.beginPath();
-        ctx.moveTo(b.x, b.y + b.radius);
-        ctx.lineTo(b.x, b.y - 36);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(b.x, b.y + b.radius);
-        ctx.lineTo(b.x, b.y - 36);
-        ctx.stroke();
-        ctx.shadowBlur = 0;
-        break;
-
-      case 'spark': {
-        const t = Date.now() / 60;
-        if (shadowsEnabled) {
-          ctx.shadowColor = color;
-          ctx.shadowBlur = 14;
-        }
-        for (let s = 0; s < 5; s++) {
-          const angle = t + (s / 5) * Math.PI * 2;
-          const dist = 6 + Math.sin(t * 4 + s) * 3;
-          const sx = b.x + Math.cos(angle) * dist;
-          const sy = b.y + Math.sin(angle) * dist;
-          ctx.globalAlpha = 0.7;
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 1.8, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.radius * 0.55, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-      }
-
-      case 'vortex': {
-        const t = Date.now() / 100;
-        if (shadowsEnabled) {
-          ctx.shadowColor = color;
-          ctx.shadowBlur = 16;
-        }
-        for (let s = 0; s < 3; s++) {
-          const angle = t * 3 + (s / 3) * Math.PI * 2;
-          const dist = 8 + Math.sin(t * 6 + s) * 4;
-          ctx.globalAlpha = 0.55;
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.arc(b.x + Math.cos(angle) * dist, b.y + Math.sin(angle) * dist, 2.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 0.3;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, 9, t * 2, t * 2 + Math.PI * 1.8);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.radius * 0.5, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-      }
-
-      case 'plasma': {
-        const t = Date.now() / 180;
-        const pSize = 1 + Math.sin(t * 4) * 0.3;
-        const sp = getPlasmaSprite(color, b.radius);
-        const half = sp.width * 0.5;
-        ctx.save();
-        ctx.translate(b.x, b.y);
-        ctx.scale(pSize, pSize);
-        ctx.drawImage(sp, -half, -half);
-        ctx.restore();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.radius * 0.45, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-      }
-
-      case 'dual':
-      default: {
-        const sp = getGlowSprite(color, b.radius, 1.2, 22);
-        const half = sp.width * 0.5;
-        ctx.drawImage(sp, b.x - half, b.y - half);
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.radius * 0.32, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-      }
-    }
-
-    ctx.restore();
+    // Balas debajo de la nave: salen del centro y no deben taparla.
+    drawPlayerBullets(ctx, this.bullets, this.bulletStyle, this.color);
+    drawShip(ctx, this, hasShieldActive, this.isInvulnerable());
   }
 
   reset(x: number, y: number): void {
@@ -413,5 +184,6 @@ export class Player {
     this.bullets = [];
     this.aimAngle = -Math.PI / 2;
     this.invulnerableUntil = 0;
+    this.bank = 0;
   }
 }

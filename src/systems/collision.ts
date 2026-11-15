@@ -16,6 +16,7 @@ import {
   announce,
 } from './effects.js';
 import type { EffectsState } from './effects.js';
+import { runStats } from './stats.js';
 
 export interface ComboState {
   count: number;
@@ -51,7 +52,10 @@ function destroyAsteroid(
   const scale = 0.7 + asteroid.type.level * 0.25;
   effects.explosions.push(createExplosion(asteroid.x, asteroid.y, asteroid.type.color, scale));
   addShockwave(effects, asteroid.x, asteroid.y, asteroid.type.color, asteroid.radius * 3.5);
-  if (asteroid.type.level >= 4) triggerFlash(effects, 0.18);
+  if (asteroid.type.level >= 4) {
+    triggerFlash(effects, 0.18);
+    effects.hitStopMs = Math.max(effects.hitStopMs, 45);
+  }
   const children = asteroid.split();
   asteroidManager.remove(index);
   for (const child of children) {
@@ -99,6 +103,7 @@ export function checkAllCollisions(
       if (dx * dx + dy * dy < rr * rr) {
         const destroyed = a.hit(PLAYER_CONFIG.bulletDamage);
         scoreIncrement += PLAYER_CONFIG.bulletDamage;
+        runStats.addDamage(PLAYER_CONFIG.bulletDamage);
         soundManager.play('hit');
 
         combo.lastHitTime = now;
@@ -145,10 +150,13 @@ export function checkAllCollisions(
   // Balas vs boss.
   const bossHit = bossManager.checkBulletCollision(player.bullets);
   if (bossHit && bossManager.boss) {
-    const destroyed = bossManager.boss.hit(PLAYER_CONFIG.bulletDamage);
+    const destroyed = bossManager.boss.hitAt(bossHit.bullet.x, bossHit.bullet.y, PLAYER_CONFIG.bulletDamage);
     scoreIncrement += PLAYER_CONFIG.bulletDamage;
+    runStats.addDamage(PLAYER_CONFIG.bulletDamage);
     soundManager.play('hit');
-    triggerFlash(effects, 0.2);
+    if (Math.random() < 0.3) {
+      effects.explosions.push(createExplosion(bossHit.bullet.x, bossHit.bullet.y, bossManager.boss.getExplosionColor(), 0.22));
+    }
     addFloatingText(
       effects.floatingTexts,
       bossManager.boss.x + bossManager.boss.width / 2,
@@ -168,7 +176,7 @@ export function checkAllCollisions(
       addShockwave(effects, bx, by, shockwaveColor, 240);
       addShockwave(effects, bx, by, '#fbbf24', 180);
       triggerFlash(effects, 0.5);
-      bossManager.boss = null;
+      bossManager.killBoss();
     }
   }
 
@@ -199,6 +207,7 @@ export function checkAllCollisions(
     if (dx * dx + dy * dy < rr * rr) {
       t.hp -= r.damage;
       scoreIncrement += r.damage;
+      runStats.addDamage(r.damage);
       if (t.hp <= 0) {
         const scale = 0.7 + t.type.level * 0.25;
         effects.explosions.push(createExplosion(t.x, t.y, t.type.color, scale));
@@ -229,9 +238,11 @@ export function checkAllCollisions(
         delete powerUpManager.activePowerUps.life;
         player.invulnerableUntil = Date.now() + LIFE_INVULNERABILITY_DURATION;
         soundManager.play('life');
+        runStats.addHitTaken();
         return true;
       }
       playerDied = true;
+      runStats.addHitTaken();
       return true;
     }
     return false;
@@ -246,8 +257,10 @@ export function checkAllCollisions(
       delete powerUpManager.activePowerUps.life;
       player.invulnerableUntil = Date.now() + LIFE_INVULNERABILITY_DURATION;
       soundManager.play('life');
+      runStats.addHitTaken();
       return scoreIncrement;
     }
+    runStats.addHitTaken();
     return -1;
   }
 
