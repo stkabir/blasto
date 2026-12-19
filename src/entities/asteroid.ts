@@ -1,4 +1,5 @@
 import { ASTEROID_TYPES, SPLIT_MAP } from '../core/constants.js';
+import { drawFrostOnAsteroid } from './powerup-render.js';
 import type { AsteroidType, AsteroidTypeKey, AsteroidVertex, PlayerBullet } from '../core/types.js';
 import { getScreenWidth, getScreenHeight } from '../core/screen.js';
 import { runStats } from '../systems/stats.js';
@@ -608,8 +609,13 @@ export class AsteroidManager {
     if (this.onBossWave) this.onBossWave(this.currentWave);
   }
 
-  draw(ctx: CanvasRenderingContext2D): void {
+  /** `frost` 0..1: intensidad de la escarcha del power-up FREEZE. */
+  draw(ctx: CanvasRenderingContext2D, frost: number = 0): void {
     for (const a of this.asteroids) a.draw(ctx);
+    if (frost > 0.01) {
+      const t = Date.now() / 1000;
+      for (const a of this.asteroids) drawFrostOnAsteroid(ctx, a.x, a.y, a.radius, a.rotation, t, frost);
+    }
   }
 
   checkBulletCollision(bullets: PlayerBullet[]): { asteroid: Asteroid; bullet: PlayerBullet; index: number } | null {

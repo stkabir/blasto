@@ -2,7 +2,7 @@ import { PLAYER_CONFIG, PLAYER_DESIGNS, BULLET_STYLES, DEFAULT_DESIGN_ID } from 
 import type { PlayerBullet, Rocket, GameInput } from '../core/types.js';
 import { getScreenWidth, getScreenHeight } from '../core/screen.js';
 import type { AsteroidManager } from './asteroid.js';
-import { drawShip, drawPlayerBullets } from './player-render.js';
+import { drawShip, drawPlayerBullets, getWingMounts, type ShipFx } from './player-render.js';
 
 const BULLET_POOL_CAPACITY = 80;
 const bulletPool: PlayerBullet[] = [];
@@ -27,6 +27,7 @@ function resetBullet(b: PlayerBullet, x: number, y: number, vx: number, vy: numb
   b.vx = vx;
   b.vy = vy;
   b.radius = radius;
+  b.triple = false;
 }
 
 export class Player {
@@ -110,10 +111,10 @@ export class Player {
     if (now - this.lastFireTime < PLAYER_CONFIG.fireRate) return;
     this.lastFireTime = now;
 
-    this.fireNormal();
-
     if (hasTripleActive) {
       this.fireTriple();
+    } else {
+      this.fireNormal();
     }
   }
 
@@ -123,18 +124,19 @@ export class Player {
     this.bullets.push(b);
   }
 
+  /** Bala central + dos laterales en abanico (±12°) desde las puntas de las alas. */
   fireTriple(): void {
-    const baseAngle = -Math.PI / 2;
-    const angles = [
-      baseAngle - Math.PI / 15,
-      baseAngle,
-      baseAngle + Math.PI / 15,
-    ];
+    this.fireNormal();
     const speed = PLAYER_CONFIG.bulletSpeed;
-
-    for (const angle of angles) {
+    const design = PLAYER_DESIGNS[this.designId] || PLAYER_DESIGNS[DEFAULT_DESIGN_ID];
+    const [lx, ly, rx, ry] = getWingMounts(design.tips);
+    const r = this.radius;
+    const spread = (12 * Math.PI) / 180;
+    for (const [mx, my, side] of [[lx, ly, -1], [rx, ry, 1]] as const) {
+      const a = -Math.PI / 2 + side * spread;
       const b = acquireBullet();
-      resetBullet(b, this.x, this.y, Math.cos(angle) * speed, Math.sin(angle) * speed, 6);
+      resetBullet(b, this.x + mx * r, this.y + my * r, Math.cos(a) * speed, Math.sin(a) * speed, 6);
+      b.triple = true;
       this.bullets.push(b);
     }
   }
@@ -143,13 +145,22 @@ export class Player {
     const largest = asteroidManager?.getLargestAsteroid();
     if (!largest) return null;
 
+    // Sale de la nariz con un empuje lateral hacia el lado del objetivo; luego curva hacia él.
+    const side = largest.x < this.x ? -1 : 1;
+    const a = -Math.PI / 2 + side * 0.6;
+    const speed = 170;
     return {
       x: this.x,
-      y: this.y,
+      y: this.y - this.radius,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
       target: largest,
-      speed: 400,
+      speed,
       damage: largest.hp,
-      radius: 8,
+      radius: 12,
+      age: 0,
+      trail: [],
+      trailTimer: 0,
     };
   }
 
@@ -171,10 +182,10 @@ export class Player {
     }
   }
 
-  draw(ctx: CanvasRenderingContext2D, hasShieldActive: boolean): void {
+  draw(ctx: CanvasRenderingContext2D, fx?: ShipFx): void {
     // Balas debajo de la nave: salen del centro y no deben taparla.
     drawPlayerBullets(ctx, this.bullets, this.bulletStyle, this.color);
-    drawShip(ctx, this, hasShieldActive, this.isInvulnerable());
+    drawShip(ctx, this, this.isInvulnerable(), fx);
   }
 
   reset(x: number, y: number): void {

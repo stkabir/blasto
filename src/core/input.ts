@@ -6,8 +6,6 @@ export function setupInput(handlers: {
   onStartGame: () => void;
   onResumeGame: () => void;
   onRestart: () => void;
-  onShowInstructions: () => void;
-  onHideInstructions: () => void;
   onShowLeaderboard: () => void;
   onHideLeaderboard: () => void;
   onShowCustomize: () => void;
@@ -15,7 +13,14 @@ export function setupInput(handlers: {
   onBackToMenu: () => void;
   getState: () => GameState;
 }): GameInput {
-  const keys: GameInput = { touchX: null, touchY: null, left: false, right: false };
+  const keys: GameInput = { touchX: null, touchY: null, left: false, right: false, useStored: false };
+
+  // Doble toque = usar el power-up guardado.
+  const DOUBLE_TAP_MS = 300;
+  const DOUBLE_TAP_PX = 60;
+  let lastTapTime = 0;
+  let lastTapX = 0;
+  let lastTapY = 0;
 
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const startScreen = document.getElementById('start-screen') as HTMLElement;
@@ -31,8 +36,6 @@ export function setupInput(handlers: {
   const modalCancelBtn = document.getElementById('modal-cancel-btn') as HTMLElement;
   const modalSaveBtn = document.getElementById('modal-save-btn') as HTMLElement;
   const startNameDisplay = document.getElementById('start-name-display') as HTMLElement;
-  const howToPlayBtn = document.getElementById('how-to-play-btn') as HTMLElement;
-  const instructionsBackBtn = document.getElementById('instructions-back-btn') as HTMLElement;
   const gameoverBackBtn = document.getElementById('gameover-back-btn') as HTMLElement;
   const leaderboardBtn = document.getElementById('leaderboard-btn') as HTMLElement;
   const leaderboardBackBtn = document.getElementById('leaderboard-back-btn') as HTMLElement;
@@ -50,6 +53,17 @@ export function setupInput(handlers: {
     const touch = e.touches[0];
     handleStart(touch.clientX, touch.clientY);
     if (handlers.getState() === 'gameover') handlers.onRestart();
+    if (handlers.getState() === 'playing') {
+      const now = performance.now();
+      if (now - lastTapTime < DOUBLE_TAP_MS && Math.hypot(touch.clientX - lastTapX, touch.clientY - lastTapY) < DOUBLE_TAP_PX) {
+        keys.useStored = true;
+        lastTapTime = 0;
+      } else {
+        lastTapTime = now;
+        lastTapX = touch.clientX;
+        lastTapY = touch.clientY;
+      }
+    }
   }, { passive: false });
 
   canvas.addEventListener('touchmove', (e) => {
@@ -70,6 +84,13 @@ export function setupInput(handlers: {
   });
 
   canvas.addEventListener('mouseup', () => handleEnd());
+  canvas.addEventListener('dblclick', () => {
+    if (handlers.getState() === 'playing') keys.useStored = true;
+  });
+  canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (handlers.getState() === 'playing') keys.useStored = true;
+  });
   canvas.addEventListener('mouseleave', () => handleEnd());
 
   startBtn.addEventListener('click', (e) => {
@@ -187,8 +208,6 @@ export function setupInput(handlers: {
     if (state === 'playing' || state === 'paused') handlers.onTogglePause();
   }, { passive: false });
 
-  instructionsBackBtn.addEventListener('click', (e) => { e.stopPropagation(); soundManager.play('menu_back'); handlers.onHideInstructions(); });
-  instructionsBackBtn.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); handlers.onHideInstructions(); }, { passive: false });
 
   gameoverBackBtn.addEventListener('click', (e) => { e.stopPropagation(); soundManager.play('menu_back'); handlers.onBackToMenu(); });
   gameoverBackBtn.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); handlers.onBackToMenu(); }, { passive: false });
@@ -228,8 +247,6 @@ export function setupInput(handlers: {
     updateSoundButton();
   }, { passive: false });
 
-  howToPlayBtn.addEventListener('click', (e) => { e.stopPropagation(); soundManager.play('menu_click'); handlers.onShowInstructions(); });
-  howToPlayBtn.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); handlers.onShowInstructions(); }, { passive: false });
 
   leaderboardBtn.addEventListener('click', (e) => { e.stopPropagation(); soundManager.play('menu_click'); handlers.onShowLeaderboard(); });
   leaderboardBtn.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); handlers.onShowLeaderboard(); }, { passive: false });
@@ -271,7 +288,6 @@ export function setupInput(handlers: {
     if (!resumeBtn.classList.contains('hidden')) btns.push(resumeBtn);
     btns.push(startBtn);
     if (designToggle) btns.push(designToggle);
-    btns.push(howToPlayBtn);
     btns.push(leaderboardBtn);
     return btns;
   }
@@ -294,9 +310,13 @@ export function setupInput(handlers: {
 
     if (e.key === 'ArrowLeft') keys.left = true;
     if (e.key === 'ArrowRight') keys.right = true;
+    if (e.key === ' ' && state === 'playing') {
+      e.preventDefault();
+      keys.useStored = true;
+      return;
+    }
 
     if (e.key === 'Escape') {
-      if (state === 'instructions') { handlers.onHideInstructions(); return; }
       if (state === 'leaderboard') { handlers.onHideLeaderboard(); return; }
       if (state === 'customize') { handlers.onHideCustomize(); return; }
       if (state === 'paused' && pauseFocusIdx >= 0) {
@@ -372,13 +392,6 @@ export function setupInput(handlers: {
       if (document.activeElement?.tagName === 'INPUT') return;
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handlers.onRestart(); return; }
       if (e.key === 'b' || e.key === 'B') { handlers.onBackToMenu(); return; }
-      return;
-    }
-
-    if (state === 'instructions') {
-      if (e.key === 'Enter' || e.key === ' ' || e.key === 'b' || e.key === 'B') {
-        e.preventDefault(); handlers.onHideInstructions(); return;
-      }
       return;
     }
 

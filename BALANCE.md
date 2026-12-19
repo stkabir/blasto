@@ -1,4 +1,4 @@
-# Blasto — Balance del juego (v2.0.0)
+# Blasto — Balance del juego (v2.0.1)
 
 Valores en código: `src/core/constants.ts` y `src/systems/difficulty.ts`.
 
@@ -69,7 +69,7 @@ Al dividirse, los hijos saltan hacia arriba (−80 a −120 px/s) y se abren a l
 
 ## Empezar en una ola avanzada
 - Olas disponibles: 1, 6, 11, 16, 21 y 26. Cada una se desbloquea al alcanzarla (`blasto_bestWave`).
-- Se elige en Personalizar → AJUSTES.
+- Se elige en Ajustes → DIFICULTAD.
 - Se empieza con puntaje 0 (sin los bonos de las olas saltadas) y con triple disparo.
 
 ## Jefes
@@ -102,7 +102,10 @@ Al dividirse, los hijos saltan hacia arriba (−80 a −120 px/s) y se abren a l
   - **Vida**: 8 % (solo si no tienes una activa).
   - Si no sale vida, **15 %** de que salga uno normal.
 - Pesos de los normales: Triple 40 %, Cohete 20 %, Escudo 20 %, Congelar 20 %.
-- Hay que acertarles **7 disparos** para activarlos. Caen a 60 px/s (30 px/s con Congelar).
+- Son cristales: se recogen con **7 disparos** o tocándolos con la nave. Caen a 60 px/s (30 px/s con Congelar).
+- **Un solo espacio**: el primer cristal recogido queda orbitando la nave hasta usarlo (doble toque / doble clic / clic derecho / Espacio).
+- Si recoges otro teniendo uno guardado, el nuevo se activa al instante y el guardado sigue orbitando.
+- La **Vida** no ocupa el espacio: se aplica al recogerla.
 - Si recoges uno que ya tienes activo, su tiempo se reinicia (no se suma).
 
 | Power-up | Efecto | Duración |

@@ -4,8 +4,8 @@ import { soundManager } from './audio.js';
 import type { Asteroid } from '../entities/asteroid.js';
 import type { AsteroidManager } from '../entities/asteroid.js';
 import type { BossManager } from '../entities/boss.js';
-import type { PowerUpManager } from '../entities/powerup.js';
-import type { Rocket } from '../core/types.js';
+import type { PowerUpManager, PowerUp } from '../entities/powerup.js';
+import type { Rocket, PowerUpType } from '../core/types.js';
 import { SpatialGrid } from './spatial-grid.js';
 import {
   addFloatingText,
@@ -13,15 +13,9 @@ import {
   addShockwave,
   triggerShake,
   triggerFlash,
-  announce,
 } from './effects.js';
 import type { EffectsState } from './effects.js';
 import { runStats } from './stats.js';
-
-export interface ComboState {
-  count: number;
-  lastHitTime: number;
-}
 
 let grid: SpatialGrid | null = null;
 let gridWidth = 0;
@@ -70,16 +64,10 @@ export function checkAllCollisions(
   powerUpManager: PowerUpManager,
   rockets: Rocket[],
   effects: EffectsState,
-  combo: ComboState,
   canvas: HTMLCanvasElement,
 ): number {
   let scoreIncrement = 0;
   const scoreRef = { value: 0 };
-  const now = Date.now();
-
-  if (now - combo.lastHitTime > 1500 && combo.count >= 3) {
-    combo.count = 0;
-  }
 
   const asteroids = asteroidManager.asteroids;
   const asteroidsLen = asteroids.length;
@@ -105,23 +93,6 @@ export function checkAllCollisions(
         scoreIncrement += PLAYER_CONFIG.bulletDamage;
         runStats.addDamage(PLAYER_CONFIG.bulletDamage);
         soundManager.play('hit');
-
-        combo.lastHitTime = now;
-        combo.count++;
-
-        if (combo.count === 5) {
-          soundManager.play('combo');
-          announce(effects.announcements, canvas.height, canvas.width, '¡COMBO!', { color: '#f59e0b', fontSize: 56 });
-          triggerShake(effects, 6, 150);
-        } else if (combo.count === 10) {
-          soundManager.play('combo');
-          announce(effects.announcements, canvas.height, canvas.width, '¡EN FUEGO!', { color: '#ef4444', fontSize: 64 });
-          triggerShake(effects, 8, 200);
-        } else if (combo.count === 20) {
-          soundManager.play('combo');
-          announce(effects.announcements, canvas.height, canvas.width, '¡INCREÍBLE!', { color: '#a855f7', fontSize: 72 });
-          triggerShake(effects, 10, 250);
-        }
 
         addFloatingText(effects.floatingTexts, a.x, a.y - a.radius, `+${PLAYER_CONFIG.bulletDamage}`);
 
@@ -181,43 +152,31 @@ export function checkAllCollisions(
   }
 
   // Balas vs powerups (pocos powerups, chequeo directo).
-  const powerupType = powerUpManager.activateByShooting(player.bullets);
-  if (powerupType) {
-    if (powerupType.id === 'rocket') {
-      const rocket = player.fireRocket(asteroidManager);
-      if (rocket) rockets.push(rocket);
-    } else {
-      powerUpManager.activate(powerupType);
-      soundManager.play('powerup');
-    }
-  }
+  const shotCrystal = powerUpManager.activateByShooting(player.bullets);
+  if (shotCrystal) handlePickup(shotCrystal, player, asteroidManager, powerUpManager, rockets, effects);
 
-  // Rockets vs asteroides (un solo objetivo por rocket).
+  // Rockets vs asteroides (un solo objetivo por rocket; impacto letal).
   for (let i = rockets.length - 1; i >= 0; i--) {
     const r = rockets[i];
-    if (!r.target || !(r.target as Asteroid).hp) {
-      rockets[i] = rockets[rockets.length - 1];
-      rockets.pop();
-      continue;
-    }
-    const t = r.target as Asteroid;
+    const t = r.target;
+    if (!t || t.hp <= 0) continue;
     const dx = r.x - t.x;
     const dy = r.y - t.y;
     const rr = t.radius + r.radius;
     if (dx * dx + dy * dy < rr * rr) {
-      t.hp -= r.damage;
-      scoreIncrement += r.damage;
-      runStats.addDamage(r.damage);
-      if (t.hp <= 0) {
-        const scale = 0.7 + t.type.level * 0.25;
-        effects.explosions.push(createExplosion(t.x, t.y, t.type.color, scale));
-        addShockwave(effects, t.x, t.y, t.type.color, t.radius * 3.5);
-        const children = t.split();
-        const idx = asteroidManager.asteroids.indexOf(t);
-        if (idx > -1) asteroidManager.remove(idx);
-        for (const child of children) {
-          asteroidManager.asteroids.push(child);
-        }
+      const dealt = Math.max(r.damage, t.hp);
+      scoreIncrement += t.hp;
+      runStats.addDamage(t.hp);
+      t.hp -= dealt;
+      addShockwave(effects, r.x, r.y, '#f59e0b', t.radius * 4.5);
+      effects.explosions.push(createExplosion(r.x, r.y, '#f59e0b', 1.1));
+      triggerShake(effects, 9, 180);
+      triggerFlash(effects, 0.12);
+      const idx = asteroidManager.asteroids.indexOf(t);
+      if (idx > -1) {
+        destroyAsteroid(t, idx, asteroidManager, powerUpManager, effects, scoreRef);
+        scoreIncrement += scoreRef.value;
+        scoreRef.value = 0;
       }
       rockets[i] = rockets[rockets.length - 1];
       rockets.pop();
@@ -264,51 +223,100 @@ export function checkAllCollisions(
     return -1;
   }
 
-  const powerup = powerUpManager.checkCollision(player.x, player.y, player.radius);
-  if (powerup) {
-    if (powerup.id === 'rocket') {
-      const rocket = player.fireRocket(asteroidManager);
-      if (rocket) rockets.push(rocket);
-    } else {
-      powerUpManager.activate(powerup);
-      soundManager.play('powerup');
-    }
-  }
+  const touchedCrystal = powerUpManager.checkCollision(player.x, player.y, player.radius);
+  if (touchedCrystal) handlePickup(touchedCrystal, player, asteroidManager, powerUpManager, rockets, effects);
 
   return scoreIncrement;
 }
 
-export function updateRockets(rockets: Rocket[], dt: number, frozen: boolean, canvasHeight: number): void {
+/** Cristal recogido: se guarda en órbita si el espacio está libre; si no (o es LIFE), se aplica ya. */
+function handlePickup(
+  crystal: PowerUp,
+  player: Player,
+  asteroidManager: AsteroidManager,
+  powerUpManager: PowerUpManager,
+  rockets: Rocket[],
+  effects: EffectsState,
+): void {
+  const now = powerUpManager.collect(crystal.type, crystal.x, crystal.y);
+  if (now) {
+    applyPowerUp(now, crystal.x, crystal.y, player, asteroidManager, powerUpManager, rockets, effects);
+  } else {
+    soundManager.play('menu_click');
+    effects.explosions.push(createExplosion(crystal.x, crystal.y, crystal.type.color, 0.45));
+  }
+}
+
+/** Activa un power-up; (x, y) = donde se rompe el cristal (efecto de esquirlas). */
+export function applyPowerUp(
+  type: PowerUpType,
+  x: number,
+  y: number,
+  player: Player,
+  asteroidManager: AsteroidManager,
+  powerUpManager: PowerUpManager,
+  rockets: Rocket[],
+  effects: EffectsState,
+): void {
+  if (type.id === 'rocket') {
+    const rocket = player.fireRocket(asteroidManager);
+    if (rocket) rockets.push(rocket);
+  } else {
+    powerUpManager.activate(type);
+  }
+  soundManager.play('powerup');
+  effects.explosions.push(createExplosion(x, y, type.color, 0.6));
+  addShockwave(effects, player.x, player.y, type.color, player.radius * 4);
+}
+
+const ROCKET_MAX_SPEED = 560;
+const ROCKET_ACCEL = 900;
+const ROCKET_TRAIL_MAX = 26;
+
+/** Vuelo teledirigido: acelera y gira con límite (más agresivo con la edad). El impacto se resuelve en checkAllCollisions. */
+export function updateRockets(rockets: Rocket[], dt: number, frozen: boolean, canvasWidth: number, canvasHeight: number, asteroidManager: AsteroidManager | null): void {
   for (let i = rockets.length - 1; i >= 0; i--) {
     const r = rockets[i];
-    if (!r.target || !(r.target as Asteroid).hp || (r.target as Asteroid).hp <= 0) {
-      rockets[i] = rockets[rockets.length - 1];
-      rockets.pop();
-      continue;
+    r.age += dt;
+
+    // Estela (en tiempo de juego).
+    for (let j = r.trail.length - 1; j >= 0; j--) {
+      r.trail[j].life -= dt * 2.4;
+      if (r.trail[j].life <= 0) r.trail.splice(j, 1);
+    }
+    r.trailTimer -= dt;
+    if (r.trailTimer <= 0) {
+      r.trailTimer = 0.016;
+      const len = Math.hypot(r.vx, r.vy) || 1;
+      const tail = r.radius * 1.4;
+      if (r.trail.length >= ROCKET_TRAIL_MAX) r.trail.shift();
+      r.trail.push({ x: r.x - (r.vx / len) * tail, y: r.y - (r.vy / len) * tail, life: 1 });
     }
 
-    const t = r.target as Asteroid;
-    const dx = t.x - r.x;
-    const dy = t.y - r.y;
-    const distSq = dx * dx + dy * dy;
-    const rCol = t.radius + r.radius;
-
-    if (distSq < rCol * rCol) {
-      t.hp -= r.damage;
-      rockets[i] = rockets[rockets.length - 1];
-      rockets.pop();
-      continue;
+    // Objetivo perdido (destruido o fuera del manager): buscar otro.
+    const t0 = r.target;
+    if (!t0 || t0.hp <= 0 || !asteroidManager || asteroidManager.asteroids.indexOf(t0) === -1) {
+      r.target = asteroidManager?.getLargestAsteroid() ?? null;
+      if (r.target) r.damage = r.target.hp;
     }
 
+    r.speed = Math.min(ROCKET_MAX_SPEED, r.speed + ROCKET_ACCEL * dt);
+    let heading = Math.atan2(r.vy, r.vx);
+    const t = r.target;
+    if (t) {
+      const desired = Math.atan2(t.y - r.y, t.x - r.x);
+      let diff = desired - heading;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      const maxTurn = (4 + r.age * 10) * dt;
+      heading += Math.max(-maxTurn, Math.min(maxTurn, diff));
+    }
     const speedMod = frozen ? 0.5 : 1;
-    const speed = r.speed * speedMod;
-    const dist = Math.sqrt(distSq);
-    if (dist > 0.001) {
-      r.x += (dx / dist) * speed * dt;
-      r.y += (dy / dist) * speed * dt;
-    }
+    r.vx = Math.cos(heading) * r.speed;
+    r.vy = Math.sin(heading) * r.speed;
+    r.x += r.vx * speedMod * dt;
+    r.y += r.vy * speedMod * dt;
 
-    if (r.y > canvasHeight + 20) {
+    if (r.y > canvasHeight + 40 || r.y < -80 || r.x < -80 || r.x > canvasWidth + 80) {
       rockets[i] = rockets[rockets.length - 1];
       rockets.pop();
     }

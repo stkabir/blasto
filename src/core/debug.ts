@@ -30,6 +30,8 @@ export interface DebugActions {
   nextWave(): void;
   forceBoss(type: BossTypeKey): void;
   killAll(): void;
+  /** Suelta el siguiente tipo de power-up (cicla). */
+  spawnPowerUp(): void;
   isPlaying(): boolean;
 }
 
@@ -68,6 +70,8 @@ export function initDebug(actions: DebugActions): void {
       debugFlags.god = !debugFlags.god;
     } else if (k === 'k') {
       actions.killAll();
+    } else if (k === 'u') {
+      actions.spawnPowerUp();
     }
   });
 

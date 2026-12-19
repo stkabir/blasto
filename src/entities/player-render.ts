@@ -25,7 +25,43 @@ export interface ShipView {
 
 // ---------------- Nave ----------------
 
-export function drawShip(ctx: CanvasRenderingContext2D, p: ShipView, shield: boolean, invulnerable: boolean): void {
+const TRIPLE_COLOR = '#22d3ee';
+
+/**
+ * Puntos de montaje de los cañones laterales del TRIPLE (unidades de radio):
+ * [lx, ly, rx, ry]. Usa las puntas de ala si son simétricas; si no, un valor fijo.
+ */
+export function getWingMounts(tips: [number, number][]): [number, number, number, number] {
+  if (tips.length >= 2) {
+    const l = tips[0][0] <= tips[1][0] ? tips[0] : tips[1];
+    const r = l === tips[0] ? tips[1] : tips[0];
+    if (l[0] < -0.3 && r[0] > 0.3) {
+      return [l[0] * 0.8, l[1] - 0.15, r[0] * 0.8, r[1] - 0.15];
+    }
+  }
+  return [-0.6, 0, 0.6, 0];
+}
+
+/** Power-ups activos que se ven en la nave (ms restantes; 0 = inactivo). */
+export interface ShipFx {
+  shield: number;
+  triple: number;
+  life: boolean;
+}
+
+const NO_FX: ShipFx = { shield: 0, triple: 0, life: false };
+/** Últimos ms en los que el efecto parpadea avisando que se acaba. */
+const EXPIRE_WARN_MS = 2000;
+
+function fxVisible(remaining: number, now: number): boolean {
+  if (remaining <= 0) return false;
+  if (remaining > EXPIRE_WARN_MS) return true;
+  // Parpadeo cada vez más rápido.
+  const period = remaining > 1000 ? 220 : 120;
+  return Math.floor(now / period) % 2 === 0;
+}
+
+export function drawShip(ctx: CanvasRenderingContext2D, p: ShipView, invulnerable: boolean, fx: ShipFx = NO_FX): void {
   const r = p.radius;
   const now = Date.now();
   const t = now / 1000;
@@ -80,6 +116,32 @@ export function drawShip(ctx: CanvasRenderingContext2D, p: ShipView, shield: boo
     ctx.arc(x, y, 1.4, 0, TAU);
     ctx.fill();
   });
+
+  // Cañones laterales del TRIPLE.
+  const mounts = fxVisible(fx.triple, now) ? getWingMounts(design.tips) : null;
+  if (mounts) {
+    for (let i = 0; i < 2; i++) {
+      const mx = mounts[i * 2] * r;
+      const my = mounts[i * 2 + 1] * r;
+      if (glow) drawGlow(ctx, mx, my, 10 + Math.sin(t * 8 + i) * 2, TRIPLE_COLOR, 0.75);
+      ctx.fillStyle = 'rgba(8, 10, 24, 0.9)';
+      ctx.strokeStyle = TRIPLE_COLOR;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(mx, my - 6);
+      ctx.lineTo(mx + 2.6, my - 1);
+      ctx.lineTo(mx + 2.6, my + 4);
+      ctx.lineTo(mx - 2.6, my + 4);
+      ctx.lineTo(mx - 2.6, my - 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(mx, my - 1, 1.1, 0, TAU);
+      ctx.fill();
+    }
+  }
   ctx.restore();
 
   // Destello del cañón.
@@ -95,10 +157,35 @@ export function drawShip(ctx: CanvasRenderingContext2D, p: ShipView, shield: boo
     ctx.moveTo(-4 * k, -r - 3);
     ctx.lineTo(4 * k, -r - 3);
     ctx.stroke();
+    if (mounts) {
+      for (let i = 0; i < 2; i++) {
+        const mx = mounts[i * 2] * r;
+        const my = mounts[i * 2 + 1] * r - 7;
+        if (glow) drawGlow(ctx, mx, my, 9 * k + 3, TRIPLE_COLOR, 0.8 * k);
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.85 * k})`;
+        ctx.beginPath();
+        ctx.arc(mx, my, 1.5 + 1.5 * k, 0, TAU);
+        ctx.fill();
+      }
+    }
   }
 
-  if (shield) drawShield(ctx, r, t);
+  if (fx.life) drawLifeRing(ctx, r, t, glow);
+  if (fxVisible(fx.shield, now)) drawShield(ctx, r, t);
   ctx.restore();
+}
+
+/** Vida extra activa: aro rojo fino que late. */
+function drawLifeRing(ctx: CanvasRenderingContext2D, r: number, t: number, glow: boolean): void {
+  const col = '#ef4444';
+  const beat = Math.max(0, Math.sin(t * 6)) ** 4;
+  const R = r + 6 + beat * 2;
+  if (glow) drawGlow(ctx, 0, 0, R * 1.3, col, 0.12 + beat * 0.2);
+  ctx.strokeStyle = withAlpha(col, 0.45 + beat * 0.45);
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(0, 0, R, 0, TAU);
+  ctx.stroke();
 }
 
 function drawShield(ctx: CanvasRenderingContext2D, r: number, t: number): void {
@@ -288,6 +375,7 @@ function getBolt(style: string, color: string, small: boolean): BoltSprite {
 export function drawPlayerBullets(ctx: CanvasRenderingContext2D, bullets: PlayerBullet[], style: string, color: string): void {
   if (bullets.length === 0) return;
   const t = Date.now() / 1000;
+  const glow = glowEnabled();
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
 
@@ -298,6 +386,13 @@ export function drawPlayerBullets(ctx: CanvasRenderingContext2D, bullets: Player
     ctx.save();
     ctx.translate(b.x, b.y);
     if (angle !== 0) ctx.rotate(angle);
+
+    if (b.triple) {
+      // Halo y estela cian del power-up debajo del disparo del jugador.
+      if (glow) drawGlow(ctx, 0, 0, 14, TRIPLE_COLOR, 0.65);
+      ctx.fillStyle = withAlpha(TRIPLE_COLOR, 0.35);
+      ctx.fillRect(-1.5, 2, 3, 22);
+    }
 
     if (style === 'plasma') {
       const pulse = 1 + Math.sin(t * 22 + b.x * 0.05) * 0.12;

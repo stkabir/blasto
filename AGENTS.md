@@ -1,7 +1,7 @@
 # Blasto - Agent Instructions
 
 ## Project Overview
-Blasto (v2.0.0) is a vertical arcade shooter built with TypeScript + HTML5 Canvas 2D, vector/neon look. ES modules bundled with esbuild. Web (blasto.pro) + Android (Capacitor 8).
+Blasto (v2.0.1) is a vertical arcade shooter built with TypeScript + HTML5 Canvas 2D, vector/neon look. ES modules bundled with esbuild. Web (blasto.pro) + Android (Capacitor 8).
 
 ## Project Structure
 
@@ -23,6 +23,7 @@ src/
     boss.ts               - Boss logic (4 types incl. Serpent), BossManager, death sequence
     boss-render.ts        - Boss rendering (vector/neon)
     powerup.ts            - Power-ups, activation, manager
+    powerup-render.ts     - Power-up crystals (falling + orbiting), missile, freeze frost
   systems/
     collision.ts          - Collisions (spatial grid) + rockets
     difficulty.ts         - Wave curve (CURVE), dynamic difficulty (DifficultyDirector), BOSS_TUNING
@@ -35,8 +36,7 @@ src/
     ads.ts                - AdMob banner + rewarded ad (native only)
   ui/
     leaderboard.ts        - Local (localStorage) + global (API) leaderboard
-    customization.ts      - Personalizar screen (color, ships, shots, background, AJUSTES)
-    powerup-indicator.ts  - Power-up icon DOM management
+    customization.ts      - Ajustes screen (color, ships, shots, background, DIFICULTAD)
     logo.ts               - Logo SVGs
   background.ts           - Parallax backgrounds
   main.ts                 - Entry point, Game orchestrator class
@@ -57,7 +57,7 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - JDK 21 + Android SDK (`android/local.properties`).
 - Release signing: `android/app/blasto-release.jks` + `android/app/release-signing.properties` (never commit).
 - Build: `pnpm run build` → `pnpm exec cap sync android` → `cd android && .\gradlew assembleRelease` (APK) / `bundleRelease` (AAB).
-- Full procedure in `RELEASE.md`. Current: versionName 2.0.0, versionCode 13.
+- Full procedure in `RELEASE.md`. Current: versionName 2.0.1, versionCode 14.
 
 ## Game Balance (details in `BALANCE.md`)
 
@@ -85,7 +85,7 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - Scales asteroid budget, spawn pressure, boss HP and boss fire rate. Continue → −0.1. Saved as `blasto_skill` (next run clamped 0.85–1.15).
 
 ### Start Wave
-- Block starts 1/6/11/16/21/26, unlocked when reached (`blasto_bestWave`), chosen in Personalizar → AJUSTES (`blasto_startWave`). Start button shows the chosen wave. Score starts at 0 + free TRIPLE.
+- Block starts 1/6/11/16/21/26, unlocked when reached (`blasto_bestWave`), chosen in Ajustes → DIFICULTAD (`blasto_startWave`). Start button shows the chosen wave. Score starts at 0 + free TRIPLE.
 
 ### Bosses (`BOSS_TUNING`, `src/entities/boss.ts`, `src/entities/boss-render.ts`)
 - Phase 3 of every 5th wave. First four: horizontal → pattern → asteroid_spawner → serpent, then random without repeat.
@@ -105,7 +105,10 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 
 ### Power-ups
 - Every 10 kills: LIFE 8 % (if not active), else 15 % regular. Regular weights: TRIPLE 40 %, ROCKET 20 %, SHIELD 20 %, FREEZE 20 %.
-- Need 7 hits to activate. Durations: TRIPLE 10 s, ROCKET instant, SHIELD 10 s, FREEZE 8 s, LIFE until hit.
+- Pickups are glowing crystals; collect with 7 hits or by touching them. One slot: the first collected crystal orbits the ship until used (double tap / double click / right click / Space). Collecting another while one is stored activates the new one at once. LIFE never uses the slot (applied immediately; red ring on the ship). Stored crystal is kept in `blasto_savedGame`. No bottom HUD icons; shield/triple blink their last 2 s.
+- Durations: TRIPLE 10 s, ROCKET instant, SHIELD 10 s, FREEZE 8 s, LIFE until hit.
+- TRIPLE: 3 bullets per shot (center + 2 from the wing mounts at ±12°). ROCKET: one homing missile (accelerates to 560 px/s, limited turn rate) that always kills the largest asteroid (retargets if it dies).
+- Rendering in `src/entities/powerup-render.ts`: faceted crystals per type (shape + color; cracks per hit), orbiting crystal with spark trail, missile + trail, freeze frost/vignette.
 
 ### Score
 - Bullet hit: 1. Asteroid destroyed: HP × 3. Boss: +5000. These are multiplied by `1 + wave × 0.05`. Phase/wave complete: +3000 each. New 5-wave block: +10000.
@@ -119,7 +122,7 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - Google login lives in branch `feature/google-login` (disabled, not shipped).
 
 ### Debug (`?debug=1`, `src/core/debug.ts`)
-- Overlay: wave/phase, queue, DPS, DDA, hits/escapes, FPS/tier, boss HP + TTK. Keys: N next wave, B boss (1-4 picks type), G god mode, K kill all.
+- Overlay: wave/phase, queue, DPS, DDA, hits/escapes, FPS/tier, boss HP + TTK. Keys: N next wave, B boss (1-4 picks type), G god mode, K kill all, U spawn next power-up.
 - Playtest log per phase in `blasto_playtest` (last 20 runs) + "Copiar log" button.
 
 ## Visual Style

@@ -142,11 +142,11 @@ export function createCustomizeList(
   tabBar.className = 'customize-tabs';
 
   const tabConfig = [
-    { key: 'color', label: 'COLOR', icon: '<svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/></svg>' },
-    { key: 'design', label: 'NAVES', icon: '<svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12,2 22,20 2,20"/></svg>' },
-    { key: 'bullet', label: 'DISPAROS', icon: '<svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="22" x2="12" y2="6"/><circle cx="12" cy="4" r="2"/></svg>' },
-    { key: 'bg', label: 'FONDO', icon: '<svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="5" cy="6" r="0.8"/><circle cx="18" cy="8" r="0.8"/><circle cx="8" cy="18" r="0.8"/></svg>' },
-    { key: 'settings', label: 'AJUSTES', icon: '<svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>' },
+    { key: 'color', label: 'COLOR' },
+    { key: 'design', label: 'NAVES' },
+    { key: 'bullet', label: 'DISPAROS' },
+    { key: 'bg', label: 'FONDO' },
+    { key: 'settings', label: 'DIFICULTAD' },
   ];
 
   const sectionMap = new Map<string, HTMLElement>();
@@ -156,7 +156,7 @@ export function createCustomizeList(
     const tab = document.createElement('button');
     tab.className = 'customize-tab';
     tab.dataset.tab = config.key;
-    tab.innerHTML = `${config.icon}<span>${config.label}</span>`;
+    tab.textContent = config.label;
     if (index === 0) tab.classList.add('active');
     tab.addEventListener('click', () => {
       tabBar.querySelectorAll('.customize-tab').forEach(t => t.classList.remove('active'));

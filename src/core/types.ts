@@ -61,15 +61,30 @@ export interface PlayerBullet {
   vx: number;
   vy: number;
   radius: number;
+  /** Bala lateral del power-up TRIPLE (halo extra al dibujar). */
+  triple?: boolean;
+}
+
+export interface RocketTrailPoint {
+  x: number;
+  y: number;
+  life: number;
 }
 
 export interface Rocket {
   x: number;
   y: number;
+  vx: number;
+  vy: number;
   target: Asteroid | null;
+  /** Velocidad actual (acelera hasta el máximo). */
   speed: number;
   damage: number;
   radius: number;
+  /** Segundos desde el lanzamiento (el giro máximo crece con la edad). */
+  age: number;
+  trail: RocketTrailPoint[];
+  trailTimer: number;
 }
 
 export interface ExplosionParticle {
@@ -168,9 +183,11 @@ export interface GameInput {
   touchY: number | null;
   left: boolean;
   right: boolean;
+  /** Pedido de un solo uso: activar el power-up guardado (doble toque / Espacio / clic derecho). */
+  useStored: boolean;
 }
 
-export type GameState = 'start' | 'playing' | 'paused' | 'gameover' | 'instructions' | 'customize' | 'leaderboard';
+export type GameState = 'start' | 'playing' | 'paused' | 'gameover' | 'customize' | 'leaderboard';
 
 export type AsteroidTypeKey = 'LIGHT' | 'MED' | 'BLUE' | 'PURPLE' | 'RED';
 

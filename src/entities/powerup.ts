@@ -1,6 +1,7 @@
 import { POWERUP_TYPES, POWERUP_SPAWN_KILLS, POWERUP_LIFE_CHANCE, POWERUP_REGULAR_CHANCE, POWERUP_HP } from '../core/constants.js';
 import type { PowerUpType, ActivePowerUp, PlayerBullet } from '../core/types.js';
 import { getScreenHeight } from '../core/screen.js';
+import { drawFallingCrystal, drawOrbitCrystal, type Pt } from './powerup-render.js';
 
 type ActivePowerUpsMap = Record<string, ActivePowerUp>;
 
@@ -12,6 +13,10 @@ export class PowerUp {
   speed: number;
   angle: number;
   hp: number;
+  /** 0..1, destello al recibir un disparo. */
+  hitFlash: number = 0;
+  /** Desfase de animación. */
+  seed: number = Math.random() * 10;
 
   constructor(x: number, y: number, type: PowerUpType) {
     this.x = x;
@@ -26,33 +31,29 @@ export class PowerUp {
   update(dt: number, frozen: boolean): void {
     const speedMod = frozen ? 0.5 : 1;
     this.y += Math.sin(this.angle) * this.speed * speedMod * dt;
+    if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt * 6);
   }
 
-  draw(ctx: CanvasRenderingContext2D): void {
-    ctx.save();
-    ctx.globalAlpha = 0.4;
-    ctx.fillStyle = this.type.color;
-    ctx.strokeStyle = this.type.color;
-    ctx.lineWidth = 2;
-
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.globalAlpha = 1;
-    ctx.font = '16px system-ui';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(this.type.icon, this.x, this.y);
-    ctx.restore();
+  draw(ctx: CanvasRenderingContext2D, t: number): void {
+    drawFallingCrystal(ctx, this, t);
   }
 }
+
+/** Duración del vuelo del cristal desde donde se recogió hasta la órbita. */
+const ORBIT_FLIGHT_S = 0.3;
+const ORBIT_SPEED = 1.8;
+const ORBIT_TRAIL = 6;
 
 export class PowerUpManager {
   powerups: PowerUp[];
   activePowerUps: ActivePowerUpsMap;
   killsSinceLastSpawn: number;
+  /** Power-up guardado (orbita la nave hasta que se usa). Solo uno. */
+  stored: PowerUpType | null = null;
+  /** Tiempo de juego acumulado (anima órbita y cristales; se detiene en pausa). */
+  time = 0;
+  private flight: { x: number; y: number; elapsed: number } | null = null;
+  private orbitTrail: Pt[] = [];
 
   constructor() {
     this.powerups = [];
@@ -61,6 +62,11 @@ export class PowerUpManager {
   }
 
   update(dt: number, frozen: boolean): void {
+    this.time += dt;
+    if (this.flight) {
+      this.flight.elapsed += dt;
+      if (this.flight.elapsed >= ORBIT_FLIGHT_S) this.flight = null;
+    }
     const powerups = this.powerups;
     const h = getScreenHeight();
     for (let i = powerups.length - 1; i >= 0; i--) {
@@ -73,12 +79,64 @@ export class PowerUpManager {
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
+    const t = this.time;
     for (const p of this.powerups) {
-      p.draw(ctx);
+      p.draw(ctx, t);
     }
   }
 
-  checkCollision(x: number, y: number, radius: number): PowerUpType | null {
+  /** Posición del cristal guardado en su órbita alrededor de la nave. */
+  getOrbitPos(px: number, py: number, pr: number): Pt {
+    const a = this.time * ORBIT_SPEED;
+    const R = pr * 1.9;
+    return [px + Math.cos(a) * R, py + Math.sin(a) * R * 0.85];
+  }
+
+  /** Dibuja el cristal guardado (con vuelo de entrada a la órbita). Llamar después de la nave. */
+  drawStored(ctx: CanvasRenderingContext2D, px: number, py: number, pr: number): void {
+    const type = this.stored;
+    if (!type) {
+      this.orbitTrail.length = 0;
+      return;
+    }
+    let [x, y] = this.getOrbitPos(px, py, pr);
+    let scale = 1;
+    if (this.flight) {
+      const k = Math.min(1, this.flight.elapsed / ORBIT_FLIGHT_S);
+      const e = 1 - (1 - k) * (1 - k);
+      x = this.flight.x + (x - this.flight.x) * e;
+      y = this.flight.y + (y - this.flight.y) * e;
+      scale = 2.1 - 1.1 * e;
+    }
+    drawOrbitCrystal(ctx, type, x, y, this.time, this.orbitTrail, scale);
+    this.orbitTrail.push([x, y]);
+    if (this.orbitTrail.length > ORBIT_TRAIL) this.orbitTrail.shift();
+  }
+
+  /**
+   * Recoger un cristal. LIFE se aplica siempre al instante; si no hay nada guardado,
+   * el cristal pasa a orbitar (devuelve null); si ya hay uno guardado, el nuevo se activa ya.
+   */
+  collect(type: PowerUpType, x: number, y: number): PowerUpType | null {
+    if (type.id === 'life') return type;
+    if (!this.stored) {
+      this.stored = type;
+      this.flight = { x, y, elapsed: 0 };
+      this.orbitTrail.length = 0;
+      return null;
+    }
+    return type;
+  }
+
+  /** Saca el cristal guardado para usarlo. */
+  useStored(): PowerUpType | null {
+    const t = this.stored;
+    this.stored = null;
+    this.flight = null;
+    return t;
+  }
+
+  checkCollision(x: number, y: number, radius: number): PowerUp | null {
     for (let i = this.powerups.length - 1; i >= 0; i--) {
       const p = this.powerups[i];
       const dx = x - p.x;
@@ -86,7 +144,7 @@ export class PowerUpManager {
       const r = radius + p.radius;
       if (dx * dx + dy * dy < r * r) {
         this.powerups.splice(i, 1);
-        return p.type;
+        return p;
       }
     }
     return null;
@@ -151,7 +209,7 @@ export class PowerUpManager {
     }
   }
 
-  activateByShooting(bullets: PlayerBullet[]): PowerUpType | null {
+  activateByShooting(bullets: PlayerBullet[]): PowerUp | null {
     for (let i = this.powerups.length - 1; i >= 0; i--) {
       const p = this.powerups[i];
       const pr = p.radius;
@@ -162,11 +220,11 @@ export class PowerUpManager {
         const r = b.radius + pr;
         if (dx * dx + dy * dy < r * r) {
           p.hp--;
+          p.hitFlash = 1;
           bullets.splice(j, 1);
           if (p.hp <= 0) {
-            const type = p.type;
             this.powerups.splice(i, 1);
-            return type;
+            return p;
           }
           break;
         }
@@ -200,6 +258,9 @@ export class PowerUpManager {
   clear(): void {
     this.powerups = [];
     this.activePowerUps = {};
+    this.stored = null;
+    this.flight = null;
+    this.orbitTrail.length = 0;
     this.killsSinceLastSpawn = 0;
   }
 }

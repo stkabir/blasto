@@ -32,7 +32,7 @@ import {
   createExplosion,
   addShockwave,
 } from './systems/effects.js';
-import { checkAllCollisions, updateRockets, type ComboState } from './systems/collision.js';
+import { checkAllCollisions, updateRockets, applyPowerUp } from './systems/collision.js';
 import { saveLocalScore, renderLocalLeaderboard, renderGlobalLeaderboard, renderGlobalLeaderboardFromCache, submitGlobalScoreAsync } from './ui/leaderboard.js';
 import {
   createCustomizeList,
@@ -42,7 +42,7 @@ import {
   selectBackground,
   type CustomizationState,
 } from './ui/customization.js';
-import { createPowerUpIcon, updatePowerUpIconStyles } from './ui/powerup-indicator.js';
+import { drawRocket, drawFreezeVignette } from './entities/powerup-render.js';
 import { getWordmarkSVG, getSplashLogoSVG } from './ui/logo.js';
 import type { GameState, GameInput, Rocket, ActivePowerUp, BossTypeKey } from './core/types.js';
 import { runStats } from './systems/stats.js';
@@ -55,11 +55,9 @@ class Game {
   ctx: CanvasRenderingContext2D;
   scoreEl: HTMLElement;
   highEl: HTMLElement;
-  powerupIndicator: HTMLElement;
   startScreen: HTMLElement;
   gameOverScreen: HTMLElement;
   pauseScreen: HTMLElement;
-  instructionsScreen: HTMLElement;
   customizeScreen: HTMLElement;
   leaderboardScreen: HTMLElement;
   playerInfo: HTMLElement;
@@ -81,11 +79,10 @@ class Game {
   bossManager: BossManager | null = null;
   powerUpManager: PowerUpManager | null = null;
   rockets: Rocket[] = [];
+  private debugPowerUpIdx = -1;
   background: BackgroundState;
 
   effects = createEffectsState();
-  combo: ComboState = { count: 0, lastHitTime: 0 };
-  powerUpIcons: Record<string, HTMLElement> = {};
 
   lastTime = 0;
   acc = 0;
@@ -110,7 +107,6 @@ class Game {
   /** Cámara lenta breve al derrotar un jefe (performance.now() hasta cuando dura). */
   slowMoUntil = 0;
   wasAutoPaused: boolean = false;
-  lastPowerUpIconUpdate = 0;
   profiler = new PerformanceProfiler();
   frameCount = 0;
 
@@ -119,11 +115,9 @@ class Game {
     this.ctx = this.canvas.getContext('2d', { alpha: false })!;
     this.scoreEl = document.getElementById('score')!;
     this.highEl = document.getElementById('high')!;
-    this.powerupIndicator = document.getElementById('powerup-indicator')!;
     this.startScreen = document.getElementById('start-screen')!;
     this.gameOverScreen = document.getElementById('game-over-screen')!;
     this.pauseScreen = document.getElementById('pause-screen')!;
-    this.instructionsScreen = document.getElementById('instructions-screen')!;
     this.customizeScreen = document.getElementById('customize-screen')!;
     this.leaderboardScreen = document.getElementById('leaderboard-screen')!;
     this.playerInfo = document.getElementById('player-info')!;
@@ -186,8 +180,6 @@ class Game {
       onStartGame: () => this.startGame(),
       onResumeGame: () => this.resumeGame(),
       onRestart: () => this.restart(),
-      onShowInstructions: () => this.showInstructions(),
-      onHideInstructions: () => this.hideInstructions(),
       onShowLeaderboard: () => this.showLeaderboard(),
       onHideLeaderboard: () => this.hideLeaderboard(),
       onShowCustomize: () => this.showCustomize(),
@@ -225,6 +217,12 @@ class Game {
           this.asteroidManager.cancelPendingSpawns();
         }
         if (this.bossManager) this.bossManager.boss = null;
+      },
+      spawnPowerUp: () => {
+        if (!this.powerUpManager) return;
+        const types = Object.values(POWERUP_TYPES);
+        this.debugPowerUpIdx = (this.debugPowerUpIdx + 1) % types.length;
+        this.powerUpManager.spawn(types[this.debugPowerUpIdx]);
       },
     });
 
@@ -297,18 +295,6 @@ class Game {
     }
   }
 
-  showInstructions(): void {
-    this.state = 'instructions';
-    this.startScreen.classList.add('hidden');
-    this.instructionsScreen.classList.remove('hidden');
-  }
-
-  hideInstructions(): void {
-    this.instructionsScreen.classList.add('hidden');
-    this.startScreen.classList.remove('hidden');
-    this.state = 'start';
-  }
-
   showCustomize(): void {
     this._savedBackground = this.customization.background;
     this.state = 'customize';
@@ -359,12 +345,6 @@ class Game {
       this.saveGameState();
     }
     if (this.state === 'gameover') this.finalizeScore();
-    for (const id in this.powerUpIcons) {
-      if (this.powerUpIcons[id].parentNode) {
-        this.powerUpIcons[id].parentNode.removeChild(this.powerUpIcons[id]);
-      }
-    }
-    this.powerUpIcons = {};
     if (this.powerUpManager) this.powerUpManager.activePowerUps = {};
     this.gameOverScreen.classList.add('hidden');
     this.pauseScreen.classList.add('hidden');
@@ -385,6 +365,7 @@ class Game {
       score: this.score,
       wave: this.asteroidManager.currentWave,
       killsSinceLastSpawn: this.powerUpManager.killsSinceLastSpawn,
+      storedPowerUp: this.powerUpManager.stored?.id ?? null,
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(save));
   }
@@ -418,7 +399,7 @@ class Game {
     return this.getUnlockedStartWaves().includes(saved) ? saved : 1;
   }
 
-  /** Selector de ola inicial (pestaña AJUSTES de Personalizar). Las olas no alcanzadas salen bloqueadas. */
+  /** Selector de ola inicial (pestaña DIFICULTAD de Ajustes). Las olas no alcanzadas salen bloqueadas. */
   private renderStartWaveChips(): void {
     const list = document.getElementById('start-wave-chips');
     const lockedHint = document.getElementById('start-wave-locked');
@@ -477,7 +458,6 @@ class Game {
     this.state = 'playing';
     this.displayScore = this.score;
     this.scoreEl.textContent = formatScore(this.score);
-    this.setWaveLabel(1, 1);
     hideBanner();
     this.startScreen.classList.add('hidden');
     this.gameOverScreen.classList.add('hidden');
@@ -488,13 +468,6 @@ class Game {
     this.scoreSubmitted = false;
 
     this.effects = createEffectsState();
-    this.combo = { count: 0, lastHitTime: 0 };
-    for (const id in this.powerUpIcons) {
-      if (this.powerUpIcons[id].parentNode) {
-        this.powerUpIcons[id].parentNode.removeChild(this.powerUpIcons[id]);
-      }
-    }
-    this.powerUpIcons = {};
     this.bossActive = false;
 
     this.starSpeedMult = 1.0;
@@ -513,7 +486,6 @@ class Game {
     };
     this.asteroidManager.onPhaseStart = (wave: number, phase: number) => {
       runStats.phaseStarted(wave, phase, this.asteroidManager?.queuedCount ?? 0);
-      this.setWaveLabel(wave, phase);
       this.targetStarSpeedMult = 1.0 + this.currentTier * 0.4;
       const tier = Math.min(4, Math.floor((wave - 1) / 5));
       if (tier > this.currentTier && wave > 1) {
@@ -574,7 +546,6 @@ class Game {
     this.asteroidManager.onBossWave = (wave: number) => {
       if (this.bossManager) {
         runStats.phaseStarted(wave, 3, 0, true);
-        this.setWaveLabel(wave, 3, true);
         this.bossManager.spawn(wave, this.debugBossType, this.director.factor);
         this.debugBossType = undefined;
         const boss = this.bossManager.boss;
@@ -637,6 +608,8 @@ class Game {
         am.jumpToWave(save.wave);
         runStats.startRun(save.wave);
         this.powerUpManager!.killsSinceLastSpawn = save.killsSinceLastSpawn ?? 0;
+        const stored = Object.values(POWERUP_TYPES).find(t => t.id === save.storedPowerUp && t.id !== 'life');
+        if (stored) this.powerUpManager!.stored = stored;
         this.currentTier = Math.min(4, Math.floor((save.wave - 1) / 5));
       }
     } catch {
@@ -718,6 +691,16 @@ class Game {
 
     this.player.update(dt, this.keys, frozen, hasTriple);
 
+    if (this.keys.useStored) {
+      this.keys.useStored = false;
+      const stored = this.powerUpManager.stored;
+      if (stored) {
+        const [ox, oy] = this.powerUpManager.getOrbitPos(this.player.x, this.player.y, this.player.radius);
+        this.powerUpManager.useStored();
+        applyPowerUp(stored, ox, oy, this.player, this.asteroidManager, this.powerUpManager, this.rockets, this.effects);
+      }
+    }
+
     const now = Date.now();
     if (now - this.player.lastFireTime < 20 && now - this.lastShootSound > 100) {
       this.lastShootSound = now;
@@ -729,7 +712,7 @@ class Game {
     this.powerUpManager.update(dt, frozen);
     this.powerUpManager.updateActive(dt);
 
-    updateRockets(this.rockets, dt, frozen, this.canvas.height);
+    updateRockets(this.rockets, dt, frozen, this.canvas.width, this.canvas.height, this.asteroidManager);
 
     const result = checkAllCollisions(
       this.player,
@@ -738,7 +721,6 @@ class Game {
       this.powerUpManager,
       this.rockets,
       this.effects,
-      this.combo,
       this.canvas,
     );
 
@@ -762,12 +744,6 @@ class Game {
     if (result > 0) this.updateHUD();
 
     updateExplosions(this.effects.explosions, dt);
-    this.updatePowerUpIndicator();
-
-    if (now - this.lastPowerUpIconUpdate > 100) {
-      this.lastPowerUpIconUpdate = now;
-      updatePowerUpIconStyles(this.powerUpIcons, this.powerUpManager.activePowerUps, now);
-    }
 
     addTrailParticle(this.effects, this.player);
   }
@@ -792,12 +768,6 @@ class Game {
       this.powerUpManager.activePowerUps = {};
     }
 
-    for (const id in this.powerUpIcons) {
-      if (this.powerUpIcons[id].parentNode) {
-        this.powerUpIcons[id].parentNode.removeChild(this.powerUpIcons[id]);
-      }
-    }
-    this.powerUpIcons = {};
 
     this.finalScoreEl.style.opacity = '0';
     this.finalScoreEl.style.transform = 'scale(0.8)';
@@ -945,28 +915,6 @@ class Game {
     this.scoreEl.textContent = formatScore(this.displayScore);
   }
 
-  private setWaveLabel(wave: number, phase: number, boss: boolean = false): void {
-    const el = document.getElementById('wave-label');
-    if (el) el.textContent = boss ? `OLA ${wave} · JEFE` : `OLA ${wave} · ${phase}/3`;
-  }
-
-  updatePowerUpIndicator(): void {
-    if (!this.powerUpManager) return;
-    const activeCount = Object.keys(this.powerUpManager.activePowerUps).length;
-    if (activeCount === 0) return;
-
-    for (const [id, pu] of Object.entries(this.powerUpManager.activePowerUps)) {
-      if (pu.remaining <= 0 && id !== 'life') continue;
-
-      if (!this.powerUpIcons[id]) {
-        this.powerUpIcons[id] = createPowerUpIcon(id, pu, this.powerupIndicator);
-      } else {
-        delete this.powerUpIcons[id].dataset.fading;
-        this.powerUpIcons[id].style.opacity = '1';
-      }
-    }
-  }
-
   draw(): void {
     this.tickScoreDisplay();
     let offsetX = 0, offsetY = 0;
@@ -986,11 +934,20 @@ class Game {
     drawSpeedLines(this.ctx, this.effects);
     drawTrail(this.ctx, this.effects);
 
+    const frost = this.state === 'playing' ? this.getFreezeIntensity() : 0;
     if (this.state === 'playing') {
-      if (this.powerUpManager) this.powerUpManager.draw(this.ctx);
-      if (this.asteroidManager) this.asteroidManager.draw(this.ctx);
+      const pum = this.powerUpManager;
+      if (pum) pum.draw(this.ctx);
+      if (this.asteroidManager) this.asteroidManager.draw(this.ctx, frost);
       if (this.bossManager) this.bossManager.draw(this.ctx);
-      if (this.player) this.player.draw(this.ctx, this.powerUpManager?.hasActive('shield') ?? false);
+      if (this.player) {
+        this.player.draw(this.ctx, {
+          shield: pum?.getRemainingTime('shield') ?? 0,
+          triple: pum?.getRemainingTime('triple') ?? 0,
+          life: pum?.hasActive('life') ?? false,
+        });
+        pum?.drawStored(this.ctx, this.player.x, this.player.y, this.player.radius);
+      }
       this.drawRockets();
       drawShockwaves(this.ctx, this.effects);
       drawExplosions(this.ctx, this.effects.explosions);
@@ -999,6 +956,8 @@ class Game {
     }
 
     this.ctx.restore();
+
+    if (frost > 0.01) drawFreezeVignette(this.ctx, this.canvas.width, this.canvas.height, frost, Date.now() / 1000);
 
     if (this.effects.flashAlpha > 0) {
       this.ctx.fillStyle = `rgba(255, 255, 255, ${this.effects.flashAlpha})`;
@@ -1026,12 +985,18 @@ class Game {
   }
 
   drawRockets(): void {
-    this.ctx.fillStyle = '#f59e0b';
-    for (const r of this.rockets) {
-      this.ctx.beginPath();
-      this.ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
-      this.ctx.fill();
-    }
+    if (this.rockets.length === 0) return;
+    const t = Date.now() / 1000;
+    for (const r of this.rockets) drawRocket(this.ctx, r, t);
+  }
+
+  /** 0..1: entra en 0.3 s y se desvanece en el último segundo del FREEZE. */
+  getFreezeIntensity(): number {
+    const pu = this.powerUpManager?.activePowerUps.freeze;
+    if (!pu) return 0;
+    const fadeIn = Math.min(1, (pu.maxDuration - pu.remaining) / 300);
+    const fadeOut = Math.min(1, pu.remaining / 1000);
+    return Math.max(0, Math.min(fadeIn, fadeOut));
   }
 
   private _boundLoop = (t: number) => this.loop(t);
