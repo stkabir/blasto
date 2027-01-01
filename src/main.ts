@@ -37,6 +37,7 @@ import { saveLocalScore, renderLocalLeaderboard, renderGlobalLeaderboard, render
 import { selectDesign, selectColor, SettingsLists, type CustomizationState } from './ui/customization.js';
 import { Screens } from './ui/screens.js';
 import { ProfileScreen } from './ui/profile.js';
+import { WelcomeSheet } from './ui/welcome.js';
 import { account, cleanName } from './core/account.js';
 import { drawRocket, drawFreezeVignette } from './entities/powerup-render.js';
 import { getWordmarkSVG, getSplashLogoSVG } from './ui/logo.js';
@@ -66,6 +67,7 @@ class Game {
   screens: Screens;
   settings: SettingsLists;
   profile!: ProfileScreen;
+  welcome!: WelcomeSheet;
 
   playerName: string;
   keys: GameInput;
@@ -116,6 +118,7 @@ class Game {
     this.recordEl = $('hud-record');
     this.nameInput = $('gameover-name-input') as HTMLInputElement;
 
+    const newcomer = !account.profile && !account.closed && !localStorage.getItem('blasto_playerName') && !localStorage.getItem('blasto_high');
     this.playerName = cleanName(localStorage.getItem('blasto_playerName') ?? '') || 'Jugador 1';
     $('start-name-display').textContent = this.playerName;
 
@@ -153,6 +156,7 @@ class Game {
     this.initScreens();
     this.updateStartButtons();
     this.screens.open('hangar', false);
+    if (newcomer) this.welcome.open(() => undefined, true);
 
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -263,9 +267,11 @@ class Game {
     this.profile = new ProfileScreen(s, {
       ship: () => ({ design: this.customization.playerDesign, color: this.customization.playerColor }),
       name: () => this.playerName,
+      onCreate: () => this.welcome.open(() => this.profile.render()),
       onSync: () => this.syncAccount(),
       onErase: () => this.eraseProgress(),
     });
+    this.welcome = new WelcomeSheet(s, this.profile, { name: () => this.playerName, setName: (name) => this.setName(name) });
     void account.refresh().then(() => this.syncAccount());
     on('profile-btn', () => this.profile.open());
 
@@ -330,6 +336,14 @@ class Game {
     on('revive-btn', () => this.tryReviveWithAd());
     on('go-again', () => this.restart());
     on('go-menu', () => this.backToMenu(), 'menu_back');
+    on('go-account', () => {
+      this.setName(this.nameInput.value);
+      this.welcome.open(() => {
+        this.nameInput.value = this.playerName;
+        this.inviteToAccount();
+        renderNearbyGlobal($('go-board'), this.me());
+      });
+    });
     this.nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.nameInput.blur(); });
 
     // Botón Atrás de Android (MainActivity). En el Hangar no hace nada aquí: la app pasa al fondo.
@@ -863,19 +877,28 @@ class Game {
 
     // Con "continuar" disponible, el puntaje se envía al salir de esta pantalla
     // (otra partida, menú o app en segundo plano), no en cada muerte.
+    // Sin cuenta también espera: si la crea aquí, el puntaje queda en ella.
     const canRevive = this.revivesUsed === 0;
-    if (!canRevive) this.finalizeScore();
+    if (!canRevive && account.profile) this.finalizeScore();
 
     this.hud.classList.add('hidden');
     $('go-record').classList.toggle('hidden', !isRecord);
     $('final-score').textContent = formatScore(this.score);
     $('go-info').textContent = `Ola ${this.waveNumber()}${isRecord ? '' : ` · Récord ${formatScore(this.high)}`}`;
     // El nombre viaja con el puntaje: ya enviado, no tiene caso editarlo aquí.
-    $('go-name').classList.toggle('hidden', !canRevive);
+    $('go-name').classList.toggle('hidden', this.scoreSubmitted);
     this.nameInput.value = this.playerName;
     this.setReviveButton(canRevive);
+    this.inviteToAccount();
     renderNearbyGlobal($('go-board'), this.me());
     this.screens.open('gameover');
+  }
+
+  /** Invita a crear la cuenta, o a guardar el código de una que se creó sola. */
+  private inviteToAccount(): void {
+    const btn = $('go-account');
+    btn.textContent = account.profile ? 'Guarda tu código secreto' : 'Crear cuenta';
+    btn.classList.toggle('hidden', account.codeSeen);
   }
 
   /** "Continuar" es la acción principal mientras quede; después lo es "Jugar otra vez". */

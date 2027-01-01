@@ -464,6 +464,18 @@ body {
     border-color: var(--accent);
 }
 
+/* Acción opcional, con menos peso que las demás. */
+.text-btn {
+    min-height: 48px;
+    padding: 0 16px;
+    background: none;
+    border: 0;
+    font-size: 15px;
+    color: var(--ink-2);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
 .ui .play-btn {
     width: 100%;
 }
@@ -751,6 +763,8 @@ body {
 /* Arriba, para que el teclado del teléfono no la tape. */
 .sheet-overlay.at-top {
     align-items: flex-start;
+    overflow-y: auto;
+    touch-action: pan-y;
 }
 
 .at-top .sheet {
@@ -1117,8 +1131,11 @@ body {
 }
 
 #secret-code {
-    display: block;
     margin-top: 12px;
+}
+
+.secret-code {
+    display: block;
     padding: 14px;
     background: #0b1017;
     border: 1px solid var(--line);
@@ -1135,14 +1152,26 @@ body {
 
 #game-list li {
     display: flex;
+    align-items: center;
     justify-content: space-between;
-    padding: 12px;
+    min-height: 48px;
+    padding: 0 12px;
     margin-bottom: 4px;
     background: var(--plate);
     border-radius: 4px;
     font-size: 16px;
     font-weight: 600;
     color: var(--ink-2);
+}
+
+#game-list a {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 4px;
 }
 
 #game-list span {

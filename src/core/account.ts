@@ -10,10 +10,10 @@
 const LOCAL = new URLSearchParams(location.search).get('api') === 'local';
 export const API_BASE = LOCAL ? 'http://localhost:3000' : 'https://api.blasto.pro';
 const ACCOUNTS_BASE = LOCAL ? 'http://localhost:3001' : 'https://cuentas.staytruemx.com';
-const GAME_ID = 'blasto';
+export const GAME_ID = 'blasto';
 
 const KEY = 'blasto_account';
-/** La cuenta se cerró aquí (código cambiado o cuenta borrada): no se crea otra sin que lo pidan. */
+/** Sin cuenta a propósito (no la quiso, cambió el código o la borró): no se crea otra sin que la pidan. */
 const CLOSED_KEY = 'blasto_accountClosed';
 const TIMEOUT_MS = 6000;
 
@@ -26,7 +26,7 @@ interface Identity {
   tag: string;
   name: string;
   /** Todos los juegos; `active` si la cuenta ya se usó en ese. */
-  games: { id: string; name: string; active: boolean }[];
+  games: { id: string; name: string; url?: string; active: boolean }[];
 }
 
 /** Lo que pertenece solo a Blasto. */
@@ -44,6 +44,8 @@ interface Account {
   profile: Profile;
   /** Nombre cambiado aquí que el servicio de cuentas aún no recibe. */
   renamed?: boolean;
+  /** El jugador ya vio su código: no hace falta recordárselo. */
+  codeSeen?: boolean;
 }
 
 /** `status` 0 = sin conexión. */
@@ -74,6 +76,7 @@ class AccountStore {
 
   get profile(): Profile | null { return this.account?.profile ?? null; }
   get code(): string | null { return this.account?.code ?? null; }
+  get codeSeen(): boolean { return this.account?.codeSeen === true; }
   get closed(): boolean { return !this.account && localStorage.getItem(CLOSED_KEY) !== null; }
 
   /** Recompensa visible, con su número. */
@@ -94,6 +97,23 @@ class AccountStore {
     return this.creating;
   }
 
+  /** Crea la cuenta porque el jugador lo pidió, y la deja activa en Blasto. */
+  async open(name: string): Promise<boolean> {
+    if (!(await this.create(name))) return false;
+    await this.loadGame();
+    await this.refresh();
+    return true;
+  }
+
+  markCodeSeen(): void {
+    if (this.account && !this.account.codeSeen) this.save({ ...this.account, codeSeen: true });
+  }
+
+  /** El jugador prefiere seguir sin cuenta. */
+  decline(): void {
+    if (!this.account) localStorage.setItem(CLOSED_KEY, '1');
+  }
+
   /** Trae los cambios hechos en otros dispositivos y juegos. */
   async refresh(): Promise<void> {
     if (!this.account) return;
@@ -110,7 +130,7 @@ class AccountStore {
   async signIn(code: string): Promise<number> {
     const { status, data } = await this.accounts<{ account: Identity }>('GET', '/me', undefined, code);
     if (!data) return status;
-    this.save({ code: code.trim().toUpperCase(), profile: { ...data.account, ...NO_DATA } });
+    this.save({ code: code.trim().toUpperCase(), codeSeen: true, profile: { ...data.account, ...NO_DATA } });
     await this.loadGame();
     await this.refresh();
     return status;

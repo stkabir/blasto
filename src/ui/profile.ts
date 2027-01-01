@@ -2,7 +2,7 @@
 // Pantalla de perfil: nombre, #ID, marco, canje de códigos,
 // juegos de la cuenta y acceso desde otros dispositivos.
 // =====================================================
-import { account } from '../core/account.js';
+import { account, GAME_ID } from '../core/account.js';
 import { soundManager } from '../systems/audio.js';
 import { framedShip, rewardClass, rewardTitle } from './rewards.js';
 import { bindRadioKeys, checkRadio, type Screens } from './screens.js';
@@ -24,6 +24,8 @@ const ERRORS: Record<number, string> = {
 export interface ProfileHost {
   ship: () => { design: string; color: string };
   name: () => string;
+  /** El jugador pidió crear su cuenta. */
+  onCreate: () => void;
   /** Hay datos nuevos de la cuenta: su nombre y su récord. */
   onSync: () => void;
   /** Se borraron los datos de Blasto: falta el progreso de este dispositivo. */
@@ -35,6 +37,8 @@ interface CodeForm {
   hint: string;
   submit: (code: string) => Promise<number>;
   done: string;
+  /** Después de cerrar la hoja, si todo salió bien. */
+  then?: () => void;
 }
 
 export class ProfileScreen {
@@ -56,27 +60,21 @@ export class ProfileScreen {
 
     on('redeem-btn', () => this.askCode({
       title: 'Canjear código',
-      hint: 'Cada código sirve una sola vez y la recompensa se queda en tu cuenta.',
+      hint: `Cada código sirve una sola vez y la recompensa se queda en tu cuenta.${account.profile ? '' : ' Como no tienes una, se creará con tu nombre.'}`,
       submit: async (code) => (await account.create(host.name()) ? account.redeem(code) : 0),
       done: 'Recompensa agregada a tu cuenta.',
     }));
-    on('signin-btn', () => this.askCode({
-      title: 'Entrar con mi código',
-      hint: account.profile
-        ? `Este dispositivo dejará la cuenta #${account.profile.tag}. Guarda antes su código secreto o no podrás volver a entrar.`
-        : 'Lo encuentras en Perfil, en tu otro dispositivo o en cualquiera de nuestros juegos.',
-      submit: async (code) => {
-        const status = await account.signIn(code);
-        if (status === 200) host.onSync();
-        return status;
-      },
-      done: 'Listo, ya estás en tu cuenta.',
-    }));
-    on('create-btn', async () => this.render(await account.create(host.name()) ? 'Cuenta creada.' : OFFLINE));
+    on('signin-btn', () => this.askSignIn());
+    on('create-btn', () => host.onCreate());
     $('code-form').addEventListener('submit', (e) => { e.preventDefault(); void this.sendCode(); });
 
     on('secret-show', () => { this.codeVisible = !this.codeVisible; this.render(); });
-    on('secret-copy', () => void this.copyCode());
+    on('secret-copy', async () => {
+      const status = await this.copyCode();
+      // Si no se pudo copiar, queda a la vista.
+      if (!account.codeSeen) this.codeVisible = true;
+      this.render(status);
+    });
     on('secret-renew', () => this.ask(
       'Cambiar código secreto',
       'El código actual dejará de servir y se cerrará tu cuenta en los demás dispositivos y juegos.',
@@ -124,18 +122,18 @@ export class ProfileScreen {
     title.textContent = rewardTitle(reward);
     title.className = rewardClass(reward);
 
-    $('profile-status').textContent = status || (p ? '' : account.closed
-      ? 'No hay una cuenta abierta en este dispositivo. Tus puntajes se envían sin #ID.'
-      : 'Tu cuenta se crea sola al jugar la primera partida.');
+    $('profile-status').textContent = status || (p ? ''
+      : 'Crea tu cuenta para tener tu #ID en la clasificación y entrar en otros dispositivos y juegos. No pide correo ni contraseña.');
     $('profile-access').classList.toggle('hidden', !p);
     $('delete-btn').classList.toggle('hidden', !p);
     $('erase-btn').classList.toggle('hidden', !p);
     $('profile-games').classList.toggle('hidden', !p);
     $('game-list').innerHTML = (p?.games ?? [])
-      .map((g) => `<li class="${g.active ? 'on' : ''}">${g.name}<span>${g.active ? 'Activa' : 'Sin usar'}</span></li>`).join('');
-    $('create-btn').classList.toggle('hidden', !account.closed);
-    $('signin-btn').textContent = p ? 'Entrar a otra cuenta' : 'Entrar con mi código';
+      .map((g) => `<li class="${g.active ? 'on' : ''}">${g.url && g.id !== GAME_ID ? `<a href="${g.url}" target="_blank" rel="noopener">${g.name}</a>` : g.name}<span>${g.active ? 'Activa' : 'Sin usar'}</span></li>`).join('');
+    $('create-btn').classList.toggle('hidden', !!p);
+    $('signin-btn').textContent = p ? 'Entrar a otra cuenta' : 'Ya tengo un código';
     $('secret-code').textContent = this.codeVisible ? account.code : MASK;
+    if (this.codeVisible) account.markCodeSeen();
     $('secret-show').textContent = this.codeVisible ? 'Ocultar' : 'Ver';
     this.renderRewards();
   }
@@ -169,6 +167,23 @@ export class ProfileScreen {
     if (hadFocus) list.querySelector<HTMLElement>('[aria-checked=true]')?.focus();
   }
 
+  /** Pide el código de una cuenta que ya existe. */
+  askSignIn(then?: () => void): void {
+    this.askCode({
+      title: 'Entra a tu cuenta',
+      hint: account.profile
+        ? `Este dispositivo dejará la cuenta #${account.profile.tag}. Guarda antes su código secreto o no podrás volver a entrar.`
+        : 'Encuentras tu código en Perfil, en tu otro dispositivo o en cualquiera de nuestros juegos.',
+      submit: async (code) => {
+        const status = await account.signIn(code);
+        if (status === 200) this.host.onSync();
+        return status;
+      },
+      done: 'Listo, ya estás en tu cuenta.',
+      then,
+    });
+  }
+
   private askCode(form: CodeForm): void {
     this.codeForm = form;
     $('code-title').textContent = form.title;
@@ -194,6 +209,7 @@ export class ProfileScreen {
     this.codeVisible = false;
     this.screens.close('code');
     this.render(form.done);
+    form.then?.();
   }
 
   private ask(title: string, text: string, yes: string, action: () => void): void {
@@ -204,13 +220,14 @@ export class ProfileScreen {
     this.screens.open('confirm');
   }
 
-  private async copyCode(): Promise<void> {
+  /** Copia el código secreto y devuelve qué decirle al jugador. */
+  async copyCode(): Promise<string> {
     try {
       await navigator.clipboard.writeText(account.code!);
-      this.render('Código copiado. No lo compartas: quien lo tenga entra a tu cuenta.');
+      account.markCodeSeen();
+      return 'Código copiado. No lo compartas: quien lo tenga entra a tu cuenta.';
     } catch {
-      this.codeVisible = true;
-      this.render('No se pudo copiar. Anótalo.');
+      return 'No se pudo copiar. Anótalo.';
     }
   }
 }

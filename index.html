@@ -167,7 +167,7 @@
                 <section id="profile-access">
                     <h3>Tu código secreto</h3>
                     <p class="hint">Entra con este código secreto en otro dispositivo o en otro de nuestros juegos. Guárdalo: es la única forma de recuperar tu cuenta. No lo compartas, porque quien lo tenga puede entrar.</p>
-                    <code id="secret-code"></code>
+                    <code id="secret-code" class="secret-code"></code>
                     <div class="btn-pair">
                         <button id="secret-show" class="plain-btn">Ver</button>
                         <button id="secret-copy" class="plain-btn">Copiar</button>
@@ -179,11 +179,26 @@
                     <ul id="game-list"></ul>
                 </section>
                 <h3>Cuenta</h3>
-                <button id="create-btn" class="plain-btn">Crear cuenta nueva</button>
+                <button id="create-btn" class="plain-btn strong">Crear cuenta</button>
                 <button id="signin-btn" class="plain-btn"></button>
                 <button id="erase-btn" class="plain-btn danger">Borrar datos de Blasto</button>
                 <button id="delete-btn" class="plain-btn danger">Borrar cuenta</button>
             </div>
+        </div>
+
+        <div id="welcome-sheet" class="ui sheet-overlay at-top hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-title" aria-describedby="welcome-hint">
+            <form id="welcome-form" class="sheet">
+                <h2 id="welcome-title"></h2>
+                <p id="welcome-hint" class="hint"></p>
+                <input type="text" id="welcome-name" class="name-field" aria-label="Tu nombre" aria-describedby="welcome-error" placeholder="Escribe tu nombre" maxlength="12" autocomplete="off" spellcheck="false" required>
+                <code id="welcome-code" class="secret-code"></code>
+                <p id="welcome-note" class="hint" role="status"></p>
+                <p id="welcome-error" class="hint error" role="alert"></p>
+                <button type="submit" id="welcome-send" class="plain-btn strong"></button>
+                <button type="button" id="welcome-copy" class="plain-btn">Copiar código</button>
+                <button type="button" id="welcome-signin" class="plain-btn">Ya tengo un código</button>
+                <button type="button" id="welcome-skip" class="text-btn"></button>
+            </form>
         </div>
 
         <div id="code-sheet" class="ui sheet-overlay at-top hidden" role="dialog" aria-modal="true" aria-labelledby="code-title">
@@ -234,6 +249,7 @@
                     <button id="revive-btn" class="play-btn">Continuar</button>
                     <button id="go-again" class="plain-btn">Jugar otra vez</button>
                     <button id="go-menu" class="plain-btn">Menú</button>
+                    <button id="go-account" class="text-btn"></button>
                 </div>
                 <div class="go-board-box">
                     <h3>Clasificación global</h3>

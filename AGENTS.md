@@ -40,6 +40,7 @@ src/
     screens.ts            - Screen stack: only the top one takes input; Escape / Android Back close it
     hangar.ts             - Start screen: ship turntable, swipe, color picker
     profile.ts            - Perfil screen: name, frame, redeem codes, secret code, delete account
+    welcome.ts            - Welcome sheet: create the account, sign in or play without one
     rewards.ts            - Look of each reward (frame + title); owners live in the API
     customization.ts      - Ajustes screen (sound, shots, background)
     icons.ts              - Inline SVG icons (`data-icon`)
@@ -144,7 +145,7 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - `preloadCore()` loads what a run needs during the splash; on failure the splash offers "Reintentar".
 
 ## Screens
-- `Screens` keeps a stack: `hangar` (base), `waves`, `profile`, `name`, `code`, `confirm`, `settings`, `leaderboard`, `pause`, `gameover`. Lower screens are `inert`. Each button has one click handler, registered in `Game.initScreens()`.
+- `Screens` keeps a stack: `hangar` (base), `waves`, `profile`, `welcome`, `name`, `code`, `confirm`, `settings`, `leaderboard`, `pause`, `gameover`. Lower screens are `inert`. Each button has one click handler, registered in `Game.initScreens()`.
 - Hangar turntable: 12 baked poses; `Hangar.drawTurntable()` warps and cross-fades the two nearest ones, so every frame is unique. Neighbor ships are decoded ahead and released when a run starts.
 - Sheets are `ImageBitmap`s (decoded off the main thread). Free them with `dropSheets()`; never use `<img>` for them, its first draw blocks the main thread.
 - Hangar: swipe, arrows or keyboard change the ship; `--accent` follows the ship color.
@@ -174,7 +175,7 @@ Default/fallback design: `wing` (`DEFAULT_DESIGN_ID`). Unknown ids (localStorage
 - `blasto_playerName`, `blasto_high`, `blasto_leaderboard`
 - `blasto_playerDesign`, `blasto_playerColor`, `blasto_bulletStyle`, `blasto_background`
 - `blasto_bestWave`, `blasto_startWave`, `blasto_skill`, `blasto_savedGame`, `blasto_playtest`
-- `blasto_account` (secret code + profile), `blasto_accountClosed` (signed out or deleted: do not create another one)
+- `blasto_account` (secret code + profile), `blasto_accountClosed` (declined, signed out or deleted: do not create one unasked)
 
 ## Leaderboards
 - Local: `blasto_leaderboard`, top 5 by score.
@@ -183,7 +184,8 @@ Default/fallback design: `wing` (`DEFAULT_DESIGN_ID`). Unknown ids (localStorage
 
 ## Accounts and Rewards
 - Accounts are shared with the other games and live in `C:\laragon\www\juegos\cuentas-api` (`https://cuentas.staytruemx.com`): name, `#TAG` and secret code. Scores and rewards stay in the Blasto API. Any game can create the account.
-- The account is created when the first run starts. Public `#TAG` (4 chars) identifies it; the secret code (`XXXX-XXXX-XXXX`) is the only key and opens it on other devices. Changing the code signs out the others.
+- First launch opens the `welcome` sheet (`src/ui/welcome.ts`): create the account with a name, sign in with a code, or play without one (`account.decline()`). Devices that already had a name get the account when a run starts. Without an account, or while its code has not been seen (`codeSeen`), the game-over screen shows an invitation; a score waits there unsent until the player leaves, so an account created on that screen gets it.
+- Public `#TAG` (4 chars) identifies it; the secret code (`XXXX-XXXX-XXXX`) is the only key and opens it on other devices. Changing the code signs out the others.
 - "Borrar datos de Blasto" (`eraseGame`) erases this game only; "Borrar cuenta" (`remove`) erases every game. Calling the Blasto API marks the account as active here, so `refresh()` skips it when it is not active.
 - `account.startRun()` opens a run on the server, which checks the score against the elapsed time. Offline runs submit without `runId` and stay unverified. The `runId` is kept in `blasto_savedGame`.
 - New reward: entry in `src/ui/rewards.ts` + `.reward-<id>` color in `css/styles.css`; grant it from the API (`player_rewards`).
