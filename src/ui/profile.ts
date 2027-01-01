@@ -9,7 +9,7 @@ import { soundManager } from '../systems/audio.js';
 import { AVATARS } from './avatars.js';
 import { icon } from './icons.js';
 import { LEVELS } from './medals.js';
-import { MedalsScreen, renderShownMedals } from './medals-screen.js';
+import { Medals } from './medals-screen.js';
 import { rankImage } from './ranks.js';
 import { CARDS, FRAMES, QUALITIES, cardBackground, framedShip, requirement, rewardTitle, type Item } from './rewards.js';
 import { bindRadioKeys, checkRadio, type Screens } from './screens.js';
@@ -61,7 +61,8 @@ interface CodeForm {
 
 export class ProfileScreen {
   private codeVisible = false;
-  private slot: Slot = 'frame';
+  private slot: Slot = 'avatar';
+  private readonly medals: Medals;
   /** Lo que se está probando sin tenerlo. Solo se ve aquí: no se guarda ni se envía. */
   private trying: Partial<Record<Slot, string>> = {};
   /** Aviso en la tarjeta: por qué no se pudo cambiar algo. */
@@ -74,7 +75,7 @@ export class ProfileScreen {
       $(id).addEventListener('click', () => { soundManager.play(sound); fn(); });
 
     screens.add('profile', { el: $('profile-screen'), cover: true, focus: '#profile-back', back: () => screens.close('profile') });
-    new MedalsScreen(screens);
+    this.medals = new Medals(screens);
     screens.addSheet('code', 'code-sheet', 'input');
     screens.addSheet('confirm', 'confirm-sheet', '#confirm-no');
     on('profile-back', () => screens.back(), 'menu_back');
@@ -142,7 +143,7 @@ export class ProfileScreen {
     this.codeVisible = false;
     this.trying = {};
     this.note = '';
-    this.slot = 'frame';
+    this.slot = 'avatar';
     this.render();
     this.screens.open('profile');
     if (account.profile) void account.refresh().then(() => { this.host.onSync(); this.render(); });
@@ -151,7 +152,7 @@ export class ProfileScreen {
   render(status: string = ''): void {
     const p = account.profile;
     this.renderCard();
-    renderShownMedals();
+    this.medals.render();
     $('profile-status').textContent = status || (p ? ''
       : 'Crea tu cuenta para tener tu #ID en la clasificación y entrar en otros dispositivos y juegos. No pide correo ni contraseña.');
     $('profile-access').classList.toggle('hidden', !p);

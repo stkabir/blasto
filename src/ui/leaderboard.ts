@@ -55,7 +55,7 @@ export async function fetchGlobalLeaderboard(force: boolean = false): Promise<Le
 export function submitGlobalScoreAsync(name: string, score: number, designId: string, color: string, runId: string | null): void {
   const { signal, cancel } = withTimeout(LEADERBOARD_TIMEOUT_MS);
   const code = account.code;
-  fetch(`${API_BASE}/api/submit-score`, {
+  account.scoreSent = fetch(`${API_BASE}/api/submit-score`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(code && { Authorization: `Bearer ${code}` }) },
     body: JSON.stringify({ name, score, designId, color, runId }),

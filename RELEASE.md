@@ -1,6 +1,6 @@
 # Blasto — Cómo publicar una versión
 
-Versión actual: **2.1.0** (versionCode **16**).
+Versión actual: **2.1.0** (versionCode **17**).
 
 ## 1. Antes de empezar
 - Working tree limpio en `main`, con todo commiteado.

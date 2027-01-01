@@ -1,6 +1,6 @@
 // =====================================================
-// Pantalla de medallas: cómo se gana cada una, el avance y
-// cuáles tres se muestran en el perfil, en qué orden.
+// Medallas: los tres lugares del perfil, la hoja para elegir
+// la de cada lugar, y la pantalla que explica cómo se ganan.
 // =====================================================
 import { account, type Progress } from '../core/account.js';
 import { formatScore } from '../core/constants.js';
@@ -15,6 +15,8 @@ const $ = (id: string) => document.getElementById(id)!;
 const SLOTS = 3;
 
 type Medal = { id: string } & Progress;
+/** Una por lugar; null = vacío. */
+type Shown = (string | null)[];
 
 /** Las que conoce esta versión. Sin cuenta, todas en cero. */
 function allMedals(): Medal[] {
@@ -27,60 +29,85 @@ const short = (n: number): string => (n >= 1e6 ? `${formatScore(n / 1e6)} M` : f
 
 const levelOf = (m: Progress): number => Math.min(m.level, LEVELS.length);
 
-/** Las elegidas, en orden. Si nunca eligió, las de mayor nivel. */
-function shownMedals(): string[] {
-  const earned = allMedals().filter((m) => m.level > 0);
-  const chosen = account.profile?.shownMedals;
-  if (chosen) return chosen.filter((id) => earned.some((m) => m.id === id));
-  return earned.sort((a, b) => b.level - a.level).slice(0, SLOTS).map((m) => m.id);
+const earnedMedals = (): Medal[] => allMedals().filter((m) => m.level > 0);
+
+/** Lo que va en cada lugar. Si nunca eligió, las de mayor nivel. */
+function shownMedals(): Shown {
+  const earned = earnedMedals();
+  const list: Shown = account.profile?.shownMedals ?? earned.sort((a, b) => b.level - a.level).map((m) => m.id);
+  return Array.from({ length: SLOTS }, (_, i) => (earned.some((m) => m.id === list[i]) ? list[i] : null));
 }
 
-const tile = (m: Medal): string => `${medalImage(m.id, levelOf(m))}<b>${MEDALS[m.id].name}</b><small>${LEVELS[levelOf(m) - 1].name}</small>`;
-
-/** Las tres del perfil. */
-export function renderShownMedals(): void {
-  const medals = allMedals();
-  const shown = shownMedals();
-  $('medal-list').innerHTML = shown.map((id) => `<li>${tile(medals.find((m) => m.id === id)!)}</li>`).join('');
-  const earned = medals.some((m) => m.level > 0);
-  $('medal-empty').textContent = shown.length ? '' : earned ? 'No elegiste ninguna para tu perfil.'
-    : account.profile ? 'Todavía no ganas ninguna.' : 'Crea tu cuenta para ganarlas.';
-}
-
-export class MedalsScreen {
+export class Medals {
   /** Lo que se ve mientras el servidor guarda. */
-  private draft: string[] | null = null;
+  private draft: Shown | null = null;
   private saving = false;
+  /** Lugar que se está llenando. */
+  private slot = 0;
 
   constructor(private readonly screens: Screens) {
+    const on = (id: string, fn: () => void, sound: 'menu_click' | 'menu_back' = 'menu_click') =>
+      $(id).addEventListener('click', () => { soundManager.play(sound); fn(); });
+
     screens.add('medals', { el: $('medals-screen'), cover: true, focus: '#medals-back', back: () => screens.close('medals') });
-    $('medals-back').addEventListener('click', () => { soundManager.play('menu_back'); screens.back(); });
-    $('medals-btn').addEventListener('click', () => { soundManager.play('menu_click'); this.open(); });
-    $('medals-screen').addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
+    on('medals-back', () => screens.back(), 'menu_back');
+    on('medals-btn', () => { this.renderAll(); screens.open('medals'); });
+
+    screens.addSheet('medal', 'medal-sheet', '[data-medal], #medal-cancel');
+    on('medal-cancel', () => screens.back(), 'menu_back');
+    on('medal-clear', () => this.put(null));
+    $('medal-list').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-place]');
       if (!b) return;
       soundManager.play('menu_click');
-      this.act(b.dataset.act!, b.dataset.id!);
+      this.choose(Number(b.dataset.place));
+    });
+    $('medal-picks').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-medal]');
+      if (!b) return;
+      soundManager.play('menu_click');
+      this.put(b.dataset.medal!);
     });
   }
 
-  private open(): void {
-    this.render();
-    this.screens.open('medals');
+  /** Los tres lugares del perfil y, si está abierta, la pantalla Medallas. */
+  render(error = ''): void {
+    if (!$('medals-screen').classList.contains('hidden')) this.renderAll();
+    const list = $('medal-list');
+    const active = document.activeElement as HTMLElement | null;
+    const focused = active && list.contains(active) ? active.dataset.place : undefined;
+    const medals = allMedals();
+    list.innerHTML = (this.draft ?? shownMedals()).map((id, i) => {
+      const m = medals.find((o) => o.id === id);
+      if (!m) return `<button class="medal-slot empty" data-place="${i}" aria-label="Lugar ${i + 1}, vacío">${icon('plus')}</button>`;
+      const level = LEVELS[levelOf(m) - 1].name;
+      return `<button class="medal-slot" data-place="${i}" aria-label="Lugar ${i + 1}, ${MEDALS[m.id].name}, ${level}">${medalImage(m.id, levelOf(m))}<b>${MEDALS[m.id].name}</b><small>${level}</small></button>`;
+    }).join('');
+    $('medal-note').textContent = error;
+    if (focused !== undefined) list.querySelector<HTMLElement>(`[data-place="${focused}"]`)?.focus({ preventScroll: true });
   }
 
-  private act(act: string, id: string): void {
+  /** Abre la hoja con las medallas ganadas. */
+  private choose(slot: number): void {
+    this.slot = slot;
+    const current = (this.draft ?? shownMedals())[slot];
+    const earned = earnedMedals();
+    $('medal-picks').innerHTML = earned.map((m) => `<button data-medal="${m.id}" aria-label="${MEDALS[m.id].name}, ${LEVELS[levelOf(m) - 1].name}"${m.id === current ? ' aria-current="true"' : ''}>${medalImage(m.id, levelOf(m))}</button>`).join('');
+    $('medal-none').textContent = earned.length ? '' : account.profile ? 'Todavía no ganas medallas.' : 'Crea tu cuenta para ganar medallas.';
+    $('medal-clear').classList.toggle('hidden', !current);
+    this.screens.open('medal');
+  }
+
+  /** Pone la medalla en el lugar elegido. Si ya estaba en otro, cambian de lugar. */
+  private put(id: string | null): void {
+    this.screens.close('medal');
     const list = [...(this.draft ?? shownMedals())];
-    const i = list.indexOf(id);
-    if (act === 'add' && i < 0 && list.length < SLOTS) list.push(id);
-    else if (act === 'remove' && i >= 0) list.splice(i, 1);
-    else if ((act === 'left' || act === 'right') && i >= 0) {
-      const j = i + (act === 'left' ? -1 : 1);
-      if (j < 0 || j >= list.length) return;
-      [list[i], list[j]] = [list[j], list[i]];
-    } else return;
+    if (list[this.slot] === id) return;
+    const from = id === null ? -1 : list.indexOf(id);
+    if (from >= 0) list[from] = list[this.slot];
+    list[this.slot] = id;
     this.draft = list;
-    this.render('', `${act}:${id}`);
+    this.render();
     void this.save();
   }
 
@@ -89,54 +116,30 @@ export class MedalsScreen {
     if (this.saving) return;
     this.saving = true;
     let status = 200;
-    for (let sent: string[] | null = null; status === 200 && this.draft && sent !== this.draft;) {
+    for (let sent: Shown | null = null; status === 200 && this.draft && sent !== this.draft;) {
       sent = this.draft;
       status = await account.setShownMedals(sent);
     }
     this.saving = false;
     this.draft = null;
-    renderShownMedals();
     this.render(status === 200 ? '' : status === 0 ? 'Sin conexión con el servidor. Intenta de nuevo.' : 'No se pudo guardar. Intenta de nuevo.');
   }
 
-  private render(error = '', used = ''): void {
-    const active = document.activeElement as HTMLElement | null;
-    const focus = used || (active?.dataset.act && $('medals-screen').contains(active) ? `${active.dataset.act}:${active.dataset.id}` : '');
-    const medals = allMedals();
-    const shown = this.draft ?? shownMedals();
-    const earned = medals.some((m) => m.level > 0);
-
-    $('medals-note').textContent = error || (!account.profile ? 'Crea tu cuenta para ganar medallas.'
-      : !earned ? 'Cuando ganes una medalla podrás mostrarla en tu perfil.'
-        : shown.length === SLOTS ? 'Ya elegiste tres. Quita una para poner otra.' : 'Elige hasta tres medallas.');
-    $('medals-note').classList.toggle('error', error !== '');
-    $('medals-shown').classList.toggle('hidden', !earned);
-    $('medal-slots').innerHTML = Array.from({ length: SLOTS }, (_, i) => {
-      const m = medals.find((o) => o.id === shown[i]);
-      if (!m) return '<li class="empty"><small>Vacío</small></li>';
-      const arrow = (act: 'left' | 'right', off: boolean) => `<button class="icon-btn" data-act="${act}" data-id="${m.id}" aria-label="Mover ${MEDALS[m.id].name} a la ${act === 'left' ? 'izquierda' : 'derecha'}"${off ? ' disabled' : ''}>${icon(act === 'left' ? 'prev' : 'next')}</button>`;
-      return `<li>${tile(m)}<span class="slot-move">${arrow('left', i === 0)}${arrow('right', i === shown.length - 1)}</span></li>`;
-    }).join('');
-    $('medals-all').innerHTML = medals.map((m) => this.row(m, shown)).join('');
-
-    if (!focus) return;
-    const [act, id] = focus.split(':');
-    const find = (a: string) => $('medals-screen').querySelector<HTMLElement>(`button[data-act="${a}"][data-id="${id}"]:not(:disabled)`);
-    // El botón usado pudo cambiar: de mostrar a quitar, o llegó a la orilla.
-    (find(act) ?? find({ add: 'remove', remove: 'add', left: 'right', right: 'left' }[act]!))?.focus({ preventScroll: true });
+  private renderAll(): void {
+    $('medals-note').textContent = account.profile ? '' : 'Crea tu cuenta para ganar medallas.';
+    $('medals-all').innerHTML = allMedals().map((m) => this.row(m)).join('');
   }
 
-  private row(m: Medal, shown: string[]): string {
-    const { name, how } = MEDALS[m.id];
+  private row(m: Medal): string {
+    const { name, how, progress, step } = MEDALS[m.id];
     const level = levelOf(m);
-    const next = level < LEVELS.length ? m.levels[level] : undefined;
-    const on = shown.includes(m.id);
-    const button = level === 0 ? '' : on ? `<button class="plain-btn" data-act="remove" data-id="${m.id}" aria-label="Quitar ${name} del perfil">Quitar del perfil</button>`
-      : `<button class="plain-btn strong" data-act="add" data-id="${m.id}" aria-label="Mostrar ${name} en el perfil"${shown.length >= SLOTS ? ' disabled' : ''}>Mostrar en el perfil</button>`;
-    const steps = LEVELS.slice(0, m.levels.length).map((l, i) => `<li class="${i < level ? 'on' : ''}">${medalImage(m.id, i + 1, false)}<small>${l.name}</small><small>${short(m.levels[i])}</small></li>`).join('');
+    const last = Math.min(m.levels.length, LEVELS.length);
+    const next = level < last ? m.levels[level] : undefined;
+    const text = progress ? progress(m.value, account.profile?.runs ?? 0)
+      : next ? `${formatScore(m.value)} de ${formatScore(next)} para ${LEVELS[level].name}` : `${formatScore(m.value)}. Nivel máximo`;
+    const bar = progress ? '' : `<span class="medal-bar" aria-hidden="true"><i style="width:${next ? Math.min(100, (m.value / next) * 100) : 100}%"></i></span>`;
+    const steps = LEVELS.slice(0, last).map((l, i) => `<li class="${i < level ? 'on' : ''}">${medalImage(m.id, i + 1, false)}<small>${l.name}</small><small>${step ? step[i] : short(m.levels[i])}</small></li>`).join('');
     return `<li class="medal-row"><div class="medal-head">${medalImage(m.id, level)}<div><b>${name}</b><p>${how}</p></div></div>
-      <span class="medal-bar" aria-hidden="true"><i style="width:${next ? Math.min(100, (m.value / next) * 100) : 100}%"></i></span>
-      <p class="medal-next">${next ? `${formatScore(m.value)} de ${formatScore(next)} para ${LEVELS[level].name}` : `${formatScore(m.value)}. Nivel máximo`}</p>
-      <ol class="medal-steps">${steps}</ol>${button}</li>`;
+      ${bar}<p class="medal-next">${text}</p><ol class="medal-steps" style="--steps:${last}">${steps}</ol></li>`;
   }
 }

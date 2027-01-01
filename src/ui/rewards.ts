@@ -9,30 +9,38 @@ import { formatScore } from '../core/constants.js';
 import { shine } from './shine.js';
 import type { RewardRef } from '../core/types.js';
 
-/** 1 normal, 2 raro, 3 legendario. Solo los legendarios tienen animación. */
+/** 1 normal, 2 élite, 3 legendario. Solo los legendarios tienen animación. */
 export type Quality = 1 | 2 | 3;
-export const QUALITIES = ['Normal', 'Raro', 'Legendario'];
+export const QUALITIES = ['Normal', 'Élite', 'Legendario'];
 
 export interface Item {
   name: string;
   quality: Quality;
   /** Puntaje que lo desbloquea. */
   points?: number;
-  /** Solo se obtiene con un código. */
-  code?: boolean;
+  /** Viene de un evento: qué decirle a quien no lo tiene. */
+  event?: string;
 }
 
 interface FrameLook extends Item {
-  /** Tamaño de la serie en los numerados: "Fundador 03/12". */
+  /** Tamaño de la serie en los numerados: "Sage 03/15". */
   total?: number;
   /** Interior de un SVG de 48×48; el avatar ocupa el centro. */
   frame: string;
 }
 
-const FOUNDER = '<path class="plate" d="M13 4h22l9 9v22l-9 9H13l-9-9V13z"/>'
+const EVENT = 'Se consigue en un evento';
+
+const SAGE = '<path class="plate" d="M13 4h22l9 9v22l-9 9H13l-9-9V13z"/>'
   + '<path d="M17 4h-4l-9 9v22l9 9h4M31 4h4l9 9v22l-9 9h-4"/>'
   + '<path class="thin" d="M14.5 7.5l-7 7v19l7 7M33.5 7.5l7 7v19l-7 7"/>'
   + '<path class="solid" d="M24-1l6 5-6 5-6-5zM24 39l6 5-6 5-6-5zM-1 24l5-6v12zM49 24l-5-6v12z"/>';
+
+// El de Sage partido en dos colores, con la cuña de Stay True en lugar de los rombos.
+const WING = '<g class="left"><path class="plate" d="M24 4H13l-9 9v22l9 9h11z"/><path d="M17 4h-4l-9 9v22l9 9h4"/>'
+  + '<path class="thin" d="M14.5 7.5l-7 7v19l7 7"/><path class="solid" d="M17-1l7 2.6v4.8L17 9zM17 39l7 2.6v4.8L17 49zM-1 24l5-6v12z"/></g>'
+  + '<g class="right"><path class="plate" d="M24 4h11l9 9v22l-9 9H24z"/><path d="M31 4h4l9 9v22l-9 9h-4"/>'
+  + '<path class="thin" d="M33.5 7.5l7 7v19l-7 7"/><path class="solid" d="M31-1l-7 2.6v4.8L31 9zM31 39l-7 2.6v4.8L31 49zM49 24l-5-6v12z"/></g>';
 
 export const FRAMES: Record<string, FrameLook> = {
   pilot: {
@@ -52,20 +60,37 @@ export const FRAMES: Record<string, FrameLook> = {
       + '<path class="thin" d="M39.5 20v13L24 42 8.5 33V20"/>'
       + '<path class="solid" d="M24-3l2.2 4.7 5.1.6-3.8 3.5 1 5.1L24 8.4l-4.5 2.5 1-5.1-3.8-3.5 5.1-.6z"/>',
   },
-  founder: {
-    name: 'Fundador',
-    quality: 3,
-    code: true,
-    total: 12,
-    frame: FOUNDER,
+  pioneer: {
+    name: 'Pionero',
+    quality: 2,
+    event: 'Evento: primeros 50 jugadores en crear su cuenta',
+    frame: '<circle class="plate" cx="24" cy="24" r="20"/>'
+      + '<path d="M30 4.9A20 20 0 0 1 43.1 18M43.1 30A20 20 0 0 1 30 43.1M18 43.1A20 20 0 0 1 4.9 30M4.9 18A20 20 0 0 1 18 4.9"/>'
+      + '<path class="thin" d="M35.7 12.3l4-4M35.7 35.7l4 4M12.3 35.7l-4 4M12.3 12.3l-4-4"/>'
+      // Rosa de los vientos.
+      + '<path class="solid" d="M24-4l4 9-4 3-4-3zM24 52l4-9-4-3-4 3zM-4 24l9-4 3 4-3 4zM52 24l-9-4-3 4 3 4z"/>',
   },
-  // Segundo grupo de testers: mismo diseño, otro color.
+  // Los de los testers: uno por grupo y uno con los colores de ambos.
+  founder: {
+    name: 'Sage',
+    quality: 2,
+    event: EVENT,
+    total: 15,
+    frame: SAGE,
+  },
   founder2: {
-    name: 'Fundador',
-    quality: 3,
-    code: true,
-    total: 12,
-    frame: FOUNDER,
+    name: 'Sage',
+    quality: 2,
+    event: EVENT,
+    total: 15,
+    frame: SAGE,
+  },
+  wing: {
+    name: 'Wing',
+    quality: 2,
+    event: EVENT,
+    total: 3,
+    frame: WING,
   },
   legend: {
     name: 'Leyenda',
@@ -95,7 +120,7 @@ const own = <T>(list: Record<string, T>, id?: string | null): T | null =>
 /** Lo que falta para tenerlo; vacío si es para todos. */
 export function requirement(item: Item): string {
   if (item.points) return `Llega a ${formatScore(item.points)} puntos en una partida`;
-  return item.code ? 'Solo se obtiene con un código' : '';
+  return item.event ?? '';
 }
 
 const look = (reward?: RewardRef | null): FrameLook | null => own(FRAMES, reward?.id);

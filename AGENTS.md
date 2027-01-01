@@ -43,7 +43,7 @@ src/
     welcome.ts            - Welcome sheet: create the account, sign in or play without one
     rewards.ts            - Look and quality of each frame (+ title) and card background; owners live in the API
     avatars.ts            - Avatars, composed from the boss and power-up sheets
-    medals-screen.ts      - Medallas screen: how to earn each one, progress, and the three shown in Perfil
+    medals-screen.ts      - The three medal slots of Perfil, the sheet to fill each one, and the Medallas screen (how to earn them, progress)
     medals.ts, ranks.ts   - Medal and rank emblem drawings per level (bronze to diamond)
     shine.ts              - Moving light masked by an SVG (legendary frames, medals, ranks)
     customization.ts      - Ajustes screen (sound, shots, background)
@@ -73,7 +73,7 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - JDK 21 + Android SDK (`android/local.properties`).
 - Release signing: `android/app/blasto-release.jks` + `android/app/release-signing.properties` (never commit).
 - Build: `pnpm run build` → `pnpm exec cap sync android` → `cd android && .\gradlew assembleRelease` (APK) / `bundleRelease` (AAB).
-- Full procedure in `RELEASE.md`. Current: versionName 2.1.0, versionCode 16.
+- Full procedure in `RELEASE.md`. Current: versionName 2.1.0, versionCode 17.
 
 ## Game Balance (details in `BALANCE.md`)
 
@@ -194,10 +194,12 @@ Default/fallback design: `wing` (`DEFAULT_DESIGN_ID`). Unknown ids (localStorage
 - `account.startRun()` opens a run on the server, which checks the score against the elapsed time. Offline runs submit without `runId` and stay unverified. The `runId` is kept in `blasto_savedGame`.
 - The player picks a frame, an avatar and a card background (`account.setLook`). The leaderboard shows all three; rank and medals appear only in Perfil.
 - New item: entry in `src/ui/rewards.ts` or `avatars.ts` (plus `.reward-<id>` / `.card-<id>` in `css/styles.css`) and the same id in the API's `server/catalog.js`. `points` must match on both sides.
-- Quality (1 normal, 2 raro, 3 legendario) is shown only by the border in the picker. Only legendary items are animated; on the leaderboard, card backgrounds move only in the top 3.
+- Quality (1 normal blue, 2 élite purple, 3 legendario gold) is shown only by the border in the picker. Only legendary items are animated; on the leaderboard, card backgrounds move only in the top 3.
+- Frames of the tester groups are given with codes, but the UI says they come from an event: `founder` (purple) and `founder2` (green) are both called Sage, 15 each; `wing` Wing has both colors, 3 in total. `pioneer` belongs to the first 50 players, worked out by the API.
 - Locked items can be previewed on the Perfil card. The preview is never saved or sent.
 - Rank (best verified score) and medals come from the API with their limits. New level: entry in `LEVELS` (`medals.ts`), its drawing in `medals.ts` and `ranks.ts`, and its number in the API. `levels` in `MEDALS` is only the fallback without an account.
-- Perfil shows up to three earned medals, chosen and ordered by the player (`account.setShownMedals`); until they choose, the highest ones.
+- Perfil has three medal slots. Tapping one opens a sheet with the earned medals only (`account.setShownMedals`, null = empty slot); until the player chooses, the highest ones are shown.
+- Medals may have fewer than five levels. `first30` is limited to the first 30 players who finished a verified run: its value is 31 minus the place.
 
 ## Deployment (blasto.pro)
 - Docker: nginx:alpine serving `index.html` + `dist/` + `css/`.

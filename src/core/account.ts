@@ -50,8 +50,8 @@ interface GameData {
   since: string | null;
   rank: Progress | null;
   medals: ({ id: string } & Progress)[];
-  /** Las que eligió para el perfil, en orden. null = nunca eligió. */
-  shownMedals: string[] | null;
+  /** Las de cada lugar del perfil (null = vacío), o null si nunca eligió. */
+  shownMedals: (string | null)[] | null;
 }
 
 export type Slot = 'frame' | 'avatar' | 'card';
@@ -99,6 +99,9 @@ class AccountStore {
   get codeSeen(): boolean { return this.account?.codeSeen === true; }
   get closed(): boolean { return !this.account && localStorage.getItem(CLOSED_KEY) !== null; }
 
+  /** Termina cuando el último puntaje llegó al servidor o falló: antes, las medallas saldrían atrasadas. */
+  scoreSent: Promise<void> = Promise.resolve();
+
   /** Recompensa visible, con su número. */
   get shownReward(): OwnedReward | undefined {
     const p = this.profile;
@@ -136,6 +139,7 @@ class AccountStore {
 
   /** Trae los cambios hechos en otros dispositivos y juegos. */
   async refresh(): Promise<void> {
+    await this.scoreSent;
     if (!this.account) return;
     if (this.account.renamed) await this.sendName();
     const { data } = await this.accounts<{ account: Identity }>('GET', '/me');
@@ -178,8 +182,8 @@ class AccountStore {
     return this.update(await this.game<{ player: GameData }>('POST', '/me/look', { slot, id }));
   }
 
-  /** Medallas del perfil, en orden. */
-  async setShownMedals(medals: string[]): Promise<number> {
+  /** Medallas del perfil, una por lugar. */
+  async setShownMedals(medals: (string | null)[]): Promise<number> {
     return this.update(await this.game<{ player: GameData }>('POST', '/me/medals', { medals }));
   }
 

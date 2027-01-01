@@ -29,9 +29,33 @@ interface MedalLook {
   levels: number[];
   /** Centrado en 0,0, dentro de ±8. */
   icon: string;
+  /** Para las que no se miden como "10 de 50": qué decir del avance y debajo de cada nivel. */
+  progress?: (value: number, runs: number) => string;
+  step?: string[];
 }
 
+/** La API manda 31 menos el lugar, para que un número mayor sea mejor. */
+const FIRST = 30;
+
 export const MEDALS: Record<string, MedalLook> = {
+  joined: {
+    name: 'Recluta',
+    how: 'Crea tu cuenta y termina tu primera partida. Sube de nivel con el tiempo.',
+    levels: [1, 30, 365],
+    // El logo del juego, con sus colores.
+    icon: '<g transform="scale(.2) translate(-50 -48)" stroke="#06222c" stroke-width="2.5" stroke-linejoin="round"><path d="M50 4v59H33L6 78z" fill="#38cfe8"/><path d="M50 4v59h17l27 15z" fill="#0c7d96"/><path d="M50 4l17 59-17 21-17-21z" fill="#a5f3fc"/><circle cx="50" cy="38" r="4.5" fill="#fff" stroke="none"/></g>',
+    progress: (days) => (!days ? 'Te falta terminar tu primera partida con conexión.' : days >= 365 ? 'Nivel máximo' : `Día ${days} desde tu primera partida`),
+    step: ['1.ª partida', '30 días', '1 año'],
+  },
+  first30: {
+    name: `Primeros ${FIRST}`,
+    how: `Limitada: solo para los primeros ${FIRST} jugadores que terminaron una partida con su cuenta.`,
+    levels: [1, 11, 21],
+    // Un 30 en bloques: los SVG en imagen no pueden usar la tipografía del juego.
+    icon: '<path d="M-9-6.5h8v13h-8v-3h5v-2.2h-4v-2.6h4v-2.2h-5zM1-6.5h8v13H1zM4-3.5v7h2v-7z" fill-rule="evenodd"/>',
+    progress: (value, runs) => (value ? `Fuiste el jugador ${FIRST + 1 - value}` : runs ? 'Los lugares ya se ocuparon.' : 'Termina una partida con conexión para saber tu lugar.'),
+    step: ['21 al 30', '11 al 20', '1 al 10'],
+  },
   runs: {
     name: 'Veterano',
     how: 'Termina partidas con conexión.',

@@ -1097,6 +1097,20 @@ body {
     --reward: #3fe0a0;
 }
 
+.reward-pioneer {
+    --reward: #ff5d73;
+}
+
+.reward-wing {
+    --reward: #c4a1ff;
+}
+
+/* Cada mitad con el color de un grupo de testers. */
+.reward-wing .right {
+    --reward: #3fe0a0;
+    stroke: var(--reward);
+}
+
 .reward-legend {
     --reward: #ffd24a;
 }
@@ -1311,6 +1325,10 @@ body {
     background: linear-gradient(90deg, color-mix(in srgb, var(--reward) 30%, transparent), transparent 75%), var(--plate);
 }
 
+.lb-row.reward-wing {
+    background: linear-gradient(90deg, rgba(196, 161, 255, 0.3), rgba(63, 224, 160, 0.22) 45%, transparent 85%), var(--plate);
+}
+
 .lb-row[class*='reward-'] .lb-name,
 .lb-row[class*='reward-'] small {
     color: var(--reward);
@@ -1456,32 +1474,73 @@ body {
     display: none;
 }
 
-.medal-tiles {
+#medal-list {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 8px;
-    list-style: none;
+    margin-top: 8px;
 }
 
-.medal-tiles li {
+.medal-slot {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 3px;
-    padding: 12px 6px;
+    min-height: 124px;
+    padding: 10px 4px;
     background: var(--plate);
+    border: 1px solid var(--line);
     border-radius: 4px;
     font-size: 13px;
     text-align: center;
 }
 
-.medal-tiles .medal {
+.medal-slot.empty {
+    justify-content: center;
+    background: none;
+    border-style: dashed;
+}
+
+.medal-slot .icon {
+    color: var(--ink-2);
+}
+
+.medal-slot .medal {
     margin-bottom: 4px;
 }
 
-.medal-tiles small {
+.medal-slot small {
     font-size: 12px;
     color: var(--ink-2);
+}
+
+#medal-note:empty,
+#medal-none:empty,
+#medals-note:empty {
+    display: none;
+}
+
+#medal-picks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    gap: 8px;
+    max-height: 46vh;
+    overflow-y: auto;
+    touch-action: pan-y;
+}
+
+#medal-picks button {
+    display: grid;
+    place-items: center;
+    min-height: 80px;
+    background: var(--plate);
+    border: 2px solid transparent;
+    border-radius: 4px;
+    touch-action: pan-y;
+}
+
+#medal-picks [aria-current] {
+    border-color: var(--accent);
 }
 
 .medal-bar {
@@ -1497,34 +1556,6 @@ body {
     height: 100%;
     background: var(--accent);
     border-radius: 2px;
-}
-
-.medal-tiles .empty {
-    justify-content: center;
-    min-height: 120px;
-    background: none;
-    border: 1px dashed var(--line);
-}
-
-#medal-empty:empty {
-    display: none;
-}
-
-.slot-move {
-    display: flex;
-    gap: 2px;
-    /* Usa todo el ancho de la ficha: cada flecha llega a 48 px. */
-    align-self: stretch;
-    margin: 6px -6px -12px;
-}
-
-.slot-move .icon-btn {
-    flex: 1;
-    min-width: 0;
-}
-
-.slot-move .icon-btn:disabled {
-    opacity: 0.3;
 }
 
 #medals-screen .hint {
@@ -1560,16 +1591,20 @@ body {
     color: var(--ink-2);
 }
 
+.medal-next {
+    margin-top: 10px;
+}
+
 .medal-row .medal-bar {
     display: block;
     width: 100%;
     height: 6px;
-    margin: 12px 0 6px;
+    margin: 12px 0 -4px;
 }
 
 .medal-steps {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(var(--steps), 1fr);
     gap: 4px;
     margin-top: 12px;
     list-style: none;
@@ -1602,27 +1637,19 @@ body {
     content: none;
 }
 
-.medal-row .plain-btn {
-    margin-top: 12px;
-}
-
-.medal-row .plain-btn:disabled {
-    opacity: 0.45;
-}
-
 /* El borde es la calidad; lo activo lleva palomita y fondo del color de la nave. */
 #look-list {
     margin: 10px 0 12px;
 }
 
 .look-card {
-    --quality: #66788b;
+    --quality: #2f9bff;
     position: relative;
     border: 2px solid var(--quality);
 }
 
 .look-card.quality-2 {
-    --quality: #2f9bff;
+    --quality: #a855f7;
 }
 
 .look-card.quality-3 {
