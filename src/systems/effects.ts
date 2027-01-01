@@ -1,7 +1,7 @@
 import type { TrailParticle, Explosion, ExplosionParticle, FloatingText, Announcement, SpeedLine, Shockwave } from '../core/types.js';
 import type { Player } from '../entities/player.js';
 import { getQualitySettings } from '../core/quality.js';
-import { PLAYER_DESIGNS, DEFAULT_DESIGN_ID } from '../core/constants.js';
+import { PLAYER_DESIGNS, DEFAULT_DESIGN_ID, SHIP_ZOOM } from '../core/constants.js';
 
 const particlePool: ExplosionParticle[] = [];
 
@@ -53,7 +53,7 @@ export function createEffectsState(): EffectsState {
 export function addTrailParticle(effects: EffectsState, player: Player): void {
   if (!getQualitySettings().trailParticles) return;
   const design = PLAYER_DESIGNS[player.designId] || PLAYER_DESIGNS[DEFAULT_DESIGN_ID];
-  const r = player.radius;
+  const r = player.radius * SHIP_ZOOM;
   for (const [ex, ey] of design.engines) {
     if (effects.playerTrail.length >= effects.maxTrailParticles) {
       effects.playerTrail.shift();

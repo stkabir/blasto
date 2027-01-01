@@ -140,7 +140,7 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 ## Visual Style
 - Pre-rendered 3D sprites; rules in `tools/sprites/ART.md`. Light comes from the top left. Glows use cached additive sprites (`src/systems/glow.ts`), no per-frame `shadowBlur`. Glows/particles are reduced on the low quality tier.
 - Ships have three layers: `base`, `paint` (tinted with the player color) and `glow` (tinted, additive). 9 bank frames.
-- `SHIP_SCALE` (1.5) only changes the drawn size. The collision radius stays at 18.
+- `SHIP_SCALE` (1.5) sizes the model and `SHIP_ZOOM` (1.3) enlarges the ship in play with its flames, shield, cannons and orbiting crystal. The collision radius stays at 18.
 - Canvas buffer = CSS size × device pixel ratio, capped by quality tier (high 2, medium 1.5, low 1). Game logic uses CSS px.
 - `preloadCore()` loads what a run needs during the splash; on failure the splash offers "Reintentar".
 

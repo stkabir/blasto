@@ -4,7 +4,7 @@
 // aro de vida y destellos se dibujan aquí con sprites
 // cacheados (sin shadowBlur ni gradientes por cuadro).
 // =====================================================
-import { PLAYER_DESIGNS, DEFAULT_DESIGN_ID, SHIP_SCALE } from '../core/constants.js';
+import { PLAYER_DESIGNS, DEFAULT_DESIGN_ID, SHIP_SCALE, SHIP_ZOOM } from '../core/constants.js';
 import type { PlayerBullet } from '../core/types.js';
 import { drawShipSprite, shipThumb, shotStrip, SHOT_FRAMES, SHOT_TIP } from '../core/sprites.js';
 import { drawGlow, glowEnabled, withAlpha } from '../systems/glow.js';
@@ -156,6 +156,7 @@ export function drawShip(ctx: CanvasRenderingContext2D, p: ShipView, invulnerabl
 
   ctx.save();
   ctx.translate(p.x, p.y);
+  ctx.scale(SHIP_ZOOM, SHIP_ZOOM);
   if (invulnerable) ctx.globalAlpha = Math.floor(now / 120) % 2 === 0 ? 1 : 0.3;
   ctx.rotate(p.bank * 0.08);
 
@@ -221,7 +222,8 @@ function drawLifeRing(ctx: CanvasRenderingContext2D, r: number, t: number, glow:
   ctx.lineWidth = 2;
   ctx.beginPath();
   for (let i = 0; i < 3; i++) {
-    const a = t * 0.8 + (i / 3) * TAU;
+    // Dentro de una vuelta: con ángulos enormes, arc() pierde precisión y dibuja rectas.
+    const a = (t * 0.8 + (i / 3) * TAU) % TAU;
     ctx.moveTo(Math.cos(a) * R, Math.sin(a) * R);
     ctx.arc(0, 0, R, a, a + 1.55);
   }
@@ -237,7 +239,8 @@ function drawShield(ctx: CanvasRenderingContext2D, r: number, t: number): void {
   ctx.strokeStyle = withAlpha('#a7f3d0', 0.7);
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(0, 0, R * 0.94, t * 2, t * 2 + 1.1);
+  const wave = (t * 2) % TAU;
+  ctx.arc(0, 0, R * 0.94, wave, wave + 1.1);
   ctx.stroke();
   ctx.restore();
 }

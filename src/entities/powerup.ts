@@ -1,4 +1,4 @@
-import { POWERUP_TYPES, POWERUP_SPAWN_KILLS, POWERUP_LIFE_CHANCE, POWERUP_REGULAR_CHANCE, POWERUP_HP } from '../core/constants.js';
+import { POWERUP_TYPES, POWERUP_SPAWN_KILLS, POWERUP_LIFE_CHANCE, POWERUP_REGULAR_CHANCE, POWERUP_HP, SHIP_ZOOM } from '../core/constants.js';
 import type { PowerUpType, ActivePowerUp, PlayerBullet } from '../core/types.js';
 import { getScreenHeight } from '../core/screen.js';
 import { drawFallingCrystal, drawOrbitCrystal, type Pt } from './powerup-render.js';
@@ -88,7 +88,7 @@ export class PowerUpManager {
   /** Posición del cristal guardado en su órbita alrededor de la nave. */
   getOrbitPos(px: number, py: number, pr: number): Pt {
     const a = this.time * ORBIT_SPEED;
-    const R = pr * 2.4;
+    const R = pr * SHIP_ZOOM * 2.4;
     return [px + Math.cos(a) * R, py + Math.sin(a) * R * 0.85];
   }
 

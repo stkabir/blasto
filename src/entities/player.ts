@@ -1,4 +1,4 @@
-import { PLAYER_CONFIG, PLAYER_DESIGNS, BULLET_STYLES, DEFAULT_DESIGN_ID } from '../core/constants.js';
+import { PLAYER_CONFIG, PLAYER_DESIGNS, BULLET_STYLES, DEFAULT_DESIGN_ID, SHIP_ZOOM } from '../core/constants.js';
 import type { PlayerBullet, Rocket, GameInput } from '../core/types.js';
 import { getScreenWidth, getScreenHeight } from '../core/screen.js';
 import type { AsteroidManager } from './asteroid.js';
@@ -129,7 +129,7 @@ export class Player {
     this.fireNormal();
     const speed = PLAYER_CONFIG.bulletSpeed;
     const [lx, ly, rx, ry] = TRIPLE_MOUNTS;
-    const r = this.radius;
+    const r = this.radius * SHIP_ZOOM;
     const spread = (12 * Math.PI) / 180;
     for (const [mx, my, side] of [[lx, ly, -1], [rx, ry, 1]] as const) {
       const a = -Math.PI / 2 + side * spread;

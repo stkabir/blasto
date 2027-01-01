@@ -112,8 +112,10 @@ export const SAVE_KEY = 'blasto_savedGame';
 
 export const SHIP_COLORS = ['#22d3ee', '#e879f9', '#a3e635', '#818cf8', '#facc15', '#fb923c', '#f43f5e', '#cbd5e1', '#10b981', '#8b5cf6'];
 
-/** Cuánto más grande que su radio de colisión se ve la nave. */
+/** Tamaño del modelo respecto del radio de colisión. Las toberas, puntas y efectos parten de él. */
 export const SHIP_SCALE = 1.5;
+/** Aumento en la partida de la nave con todo lo que lleva encima. El radio de colisión no cambia. */
+export const SHIP_ZOOM = 1.3;
 
 /** Toberas y puntas del modelo 3D, a la escala a la que se dibuja la nave. */
 function design(id: string, name: string, color: string): PlayerDesign {
