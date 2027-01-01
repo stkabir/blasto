@@ -17,6 +17,9 @@ FROM nginx:alpine
 
 COPY --from=builder /app/dist/game.min.js /usr/share/nginx/html/dist/
 COPY css/ /usr/share/nginx/html/css/
+COPY assets/sprites/ /usr/share/nginx/html/assets/sprites/
+COPY assets/bg/ /usr/share/nginx/html/assets/bg/
+COPY assets/fonts/ /usr/share/nginx/html/assets/fonts/
 COPY index.html /usr/share/nginx/html/
 COPY privacy/ /usr/share/nginx/html/privacy/
 COPY favicon.svg /usr/share/nginx/html/

@@ -268,6 +268,8 @@ export function drawExplosions(ctx: CanvasRenderingContext2D, explosions: Explos
 
 export function addFloatingText(floatingTexts: FloatingText[], x: number, y: number, text: string): void {
   if (!getQualitySettings().floatingTexts) return;
+  // Con 30 impactos por segundo los "+1" se encimaban: en el mismo lugar espera a que suba el anterior.
+  if (floatingTexts.some((ft) => ft.life > 350 && Math.abs(ft.x - x) < 40 && Math.abs(ft.y - y) < 60)) return;
   floatingTexts.push({
     x, y, text,
     alpha: 1,
@@ -289,7 +291,7 @@ export function updateFloatingTexts(floatingTexts: FloatingText[], dt: number): 
 }
 
 export function drawFloatingTexts(ctx: CanvasRenderingContext2D, floatingTexts: FloatingText[]): void {
-  ctx.font = 'bold 18px system-ui';
+  ctx.font = '700 17px Tektur, system-ui';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const ft of floatingTexts) {
@@ -365,7 +367,7 @@ export function drawAnnouncements(ctx: CanvasRenderingContext2D, announcements: 
     ctx.globalAlpha = a.alpha;
     ctx.translate(a.x, a.y);
     ctx.scale(a.scale, a.scale);
-    ctx.font = `bold ${a.fontSize}px system-ui`;
+    ctx.font = `800 ${a.fontSize}px Tektur, system-ui`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.strokeStyle = a.strokeColor;

@@ -83,12 +83,6 @@ export class Boss {
   active: boolean;
   spawnAsteroidCb: ((x: number, y: number) => void) | null = null;
   private wobblePhase: number;
-  // Geometría cacheada para asteroid_spawner.
-  spawnerOuterPath: Path2D | null = null;
-  spawnerInnerPath: Path2D | null = null;
-  spawnerRays: number[] | null = null;
-  spawnerRadius: number = 0;
-
   // ---- Serpiente ----
   head: SerpentPart = { x: 0, y: 0, hp: 0, maxHp: 0, flash: 0, alive: true };
   segments: SerpentPart[] = [];
@@ -125,7 +119,6 @@ export class Boss {
       case 'asteroid_spawner':
         this.x = window.innerWidth / 2 - this.width / 2;
         this.y = window.innerHeight / 2 - this.height / 2;
-        this.buildSpawnerGeometry(config.radius || 60);
         break;
       case 'serpent':
         this.x = window.innerWidth / 2 - this.width / 2;
@@ -136,38 +129,6 @@ export class Boss {
     this.baseY = this.y;
     this.y = this.baseY - ENTRY_DROP;
     if (type === 'serpent') this.syncSerpentHead();
-  }
-
-  private buildSpawnerGeometry(r: number): void {
-    const points = 20;
-    const jag = 0.06;
-    const outer = new Path2D();
-    const inner = new Path2D();
-    for (let i = 0; i < points; i++) {
-      const angle = (i / points) * Math.PI * 2;
-      const seed = Math.sin(i * 7.3 + 2.1) * 0.5 + 0.5;
-      const rr = r * (1 - jag + seed * jag * 2);
-      const ox = Math.cos(angle) * rr;
-      const oy = Math.sin(angle) * rr;
-      const ix = ox * 0.6 + r * 0.15;
-      const iy = oy * 0.6 + r * 0.15;
-      if (i === 0) {
-        outer.moveTo(ox, oy);
-        inner.moveTo(ix, iy);
-      } else {
-        outer.lineTo(ox, oy);
-        inner.lineTo(ix, iy);
-      }
-    }
-    outer.closePath();
-    inner.closePath();
-    this.spawnerOuterPath = outer;
-    this.spawnerInnerPath = inner;
-    this.spawnerRays = [];
-    for (let i = 0; i < 5; i++) {
-      this.spawnerRays.push(Math.PI * 0.25 + i * Math.PI * 0.4);
-    }
-    this.spawnerRadius = r;
   }
 
   // ---------------- Serpiente ----------------

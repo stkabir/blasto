@@ -2,65 +2,54 @@ export type QualityTier = 'high' | 'medium' | 'low';
 
 export interface QualitySettings {
   starCount: number;
-  nebulas: boolean;
   distantBodies: boolean;
-  aurora: boolean;
-  cyberGrid: boolean;
   speedLines: boolean;
   shockwaves: boolean;
   trailParticles: boolean;
   explosionParticles: number;
   floatingTexts: boolean;
   bulletShadows: boolean;
-  asteroidSpriteDetail: boolean;
   targetFps: number;
+  /** Tope de devicePixelRatio con el que se renderiza el canvas. */
+  maxDpr: number;
 }
 
 const TIER_SETTINGS: Record<QualityTier, QualitySettings> = {
   high: {
     starCount: 140,
-    nebulas: true,
     distantBodies: true,
-    aurora: true,
-    cyberGrid: true,
     speedLines: true,
     shockwaves: true,
     trailParticles: true,
     explosionParticles: 1,
     floatingTexts: true,
     bulletShadows: true,
-    asteroidSpriteDetail: true,
     targetFps: 60,
+    maxDpr: 2,
   },
   medium: {
     starCount: 100,
-    nebulas: true,
-    distantBodies: false,
-    aurora: false,
-    cyberGrid: true,
+    distantBodies: true,
     speedLines: true,
     shockwaves: true,
     trailParticles: true,
     explosionParticles: 0.7,
     floatingTexts: true,
     bulletShadows: true,
-    asteroidSpriteDetail: true,
     targetFps: 60,
+    maxDpr: 1.5,
   },
   low: {
     starCount: 60,
-    nebulas: false,
     distantBodies: false,
-    aurora: false,
-    cyberGrid: false,
     speedLines: false,
     shockwaves: false,
     trailParticles: false,
     explosionParticles: 0.4,
     floatingTexts: true,
     bulletShadows: false,
-    asteroidSpriteDetail: false,
     targetFps: 30,
+    maxDpr: 1,
   },
 };
 

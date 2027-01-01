@@ -19,11 +19,6 @@ export interface AsteroidType {
   fallSpeed: number;
 }
 
-export interface AsteroidVertex {
-  x: number;
-  y: number;
-}
-
 export interface PowerUpType {
   id: string;
   name: string;
@@ -43,7 +38,6 @@ export interface PlayerDesign {
   id: string;
   name: string;
   color: string;
-  draw: (ctx: CanvasRenderingContext2D, r: number) => void;
   /** Toberas de motor, en unidades de radio (y positivo = hacia atrás). */
   engines: [number, number][];
   /** Luces de navegación en las puntas de las alas, en unidades de radio. */
@@ -187,7 +181,7 @@ export interface GameInput {
   useStored: boolean;
 }
 
-export type GameState = 'start' | 'playing' | 'paused' | 'gameover' | 'customize' | 'leaderboard';
+export type GameState = 'start' | 'playing' | 'paused' | 'countdown' | 'gameover';
 
 export type AsteroidTypeKey = 'LIGHT' | 'MED' | 'BLUE' | 'PURPLE' | 'RED';
 

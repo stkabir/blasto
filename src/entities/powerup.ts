@@ -88,7 +88,7 @@ export class PowerUpManager {
   /** Posición del cristal guardado en su órbita alrededor de la nave. */
   getOrbitPos(px: number, py: number, pr: number): Pt {
     const a = this.time * ORBIT_SPEED;
-    const R = pr * 1.9;
+    const R = pr * 2.4;
     return [px + Math.cos(a) * R, py + Math.sin(a) * R * 0.85];
   }
 

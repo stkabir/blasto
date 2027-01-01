@@ -1,29 +1,15 @@
 import { ASTEROID_TYPES, SPLIT_MAP } from '../core/constants.js';
 import { drawFrostOnAsteroid } from './powerup-render.js';
-import type { AsteroidType, AsteroidTypeKey, AsteroidVertex, PlayerBullet } from '../core/types.js';
+import { ROCK_VARIANTS, drawRock } from '../core/sprites.js';
+import type { AsteroidType, AsteroidTypeKey, PlayerBullet } from '../core/types.js';
 import { getScreenWidth, getScreenHeight } from '../core/screen.js';
 import { runStats } from '../systems/stats.js';
 import { CURVE, composePhase, getPhasePauseMs, getSpawnGapMs } from '../systems/difficulty.js';
 
-function mix(a: string, b: string, t: number): string {
-  const pa = parseHex(a);
-  const pb = parseHex(b);
-  const r = Math.round(pa[0] + (pb[0] - pa[0]) * t);
-  const g = Math.round(pa[1] + (pb[1] - pa[1]) * t);
-  const bl = Math.round(pa[2] + (pb[2] - pa[2]) * t);
-  return `rgb(${r},${g},${bl})`;
-}
-
-function parseHex(hex: string): [number, number, number] {
-  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-  if (!m) return [128, 128, 128];
-  return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
-}
-
-interface Crater { x: number; y: number; r: number; lightAngle: number; }
-interface Vein { points: AsteroidVertex[]; }
-
-const DAMAGE_BUCKETS = 5;
+/** Los dígitos se rasterizan al doble para que se vean nítidos en pantallas densas. */
+const DIGIT_SCALE = 2;
+const NUMBER_FONT = 'Tektur, system-ui';
+const NUMBER_FONT_WEIGHT = 700;
 
 const DIGIT_SPRITE_CACHE = new Map<string, HTMLCanvasElement>();
 
@@ -34,16 +20,18 @@ function getDigitSprite(digit: string, fontSize: number, strokeWidth: number): H
 
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d')!;
-  ctx.font = `bold ${fontSize}px system-ui`;
+  ctx.font = `${NUMBER_FONT_WEIGHT} ${fontSize}px ${NUMBER_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const metrics = ctx.measureText(digit);
   const width = Math.ceil(metrics.width + strokeWidth * 2 + 4);
   const height = Math.ceil(fontSize + strokeWidth * 2 + 4);
-  c.width = width;
-  c.height = height;
+  c.width = width * DIGIT_SCALE;
+  c.height = height * DIGIT_SCALE;
+  ctx.scale(DIGIT_SCALE, DIGIT_SCALE);
 
-  ctx.font = `bold ${fontSize}px system-ui`;
+  ctx.lineJoin = 'round';
+  ctx.font = `${NUMBER_FONT_WEIGHT} ${fontSize}px ${NUMBER_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = strokeWidth;
@@ -58,7 +46,7 @@ function getDigitSprite(digit: string, fontSize: number, strokeWidth: number): H
 
 export function drawCachedNumber(ctx: CanvasRenderingContext2D, value: number, x: number, y: number, fontSize: number, strokeWidth: number = 3): void {
   const text = String(value);
-  ctx.font = `bold ${fontSize}px system-ui`;
+  ctx.font = `${NUMBER_FONT_WEIGHT} ${fontSize}px ${NUMBER_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -75,15 +63,11 @@ export function drawCachedNumber(ctx: CanvasRenderingContext2D, value: number, x
     const ch = text[i];
     const sp = getDigitSprite(ch, fontSize, strokeWidth);
     const adv = advances[i];
-    ctx.drawImage(sp, cursorX + adv * 0.5 - sp.width * 0.5, y - sp.height * 0.5);
+    const sw = sp.width / DIGIT_SCALE;
+    const sh = sp.height / DIGIT_SCALE;
+    ctx.drawImage(sp, cursorX + adv * 0.5 - sw * 0.5, y - sh * 0.5, sw, sh);
     cursorX += adv;
   }
-}
-
-function getDamageBucket(hp: number, maxHp: number): number {
-  if (maxHp <= 0) return 0;
-  const damage = 1 - hp / maxHp;
-  return Math.min(DAMAGE_BUCKETS - 1, Math.floor(damage * DAMAGE_BUCKETS));
 }
 
 export class Asteroid {
@@ -97,19 +81,16 @@ export class Asteroid {
   createdAt: number;
   rotation: number;
   rotationSpeed: number;
-  vertices: AsteroidVertex[];
-  innerVertices: AsteroidVertex[];
-  craters: Crater[];
-  veins: Vein[];
   maxHp: number;
   /** ms restantes del destello al recibir un impacto. */
   hitFlash: number = 0;
-  private sprite: HTMLCanvasElement | null = null;
-  private spriteDamageBucket: number = -1;
+  private readonly key: AsteroidTypeKey;
+  private readonly variant = Math.floor(Math.random() * ROCK_VARIANTS);
 
   constructor(x: number, y: number, type: AsteroidTypeKey, vx: number | null = null, vy: number | null = null) {
     this.x = x;
     this.y = y;
+    this.key = type;
     this.type = ASTEROID_TYPES[type];
     this.radius = this.type.radius;
     this.hp = this.type.hp;
@@ -127,64 +108,7 @@ export class Asteroid {
     this.createdAt = Date.now();
     this.rotation = 0;
     this.rotationSpeed = (Math.random() - 0.5) * 2;
-    this.vertices = this.generateVertices(18, 0.10);
-    this.innerVertices = this.generateVertices(14, 0.08, 0.6);
-    this.craters = this.generateCraters();
-    this.veins = this.generateVeins();
     this.maxHp = this.hp;
-  }
-
-  private generateVertices(points: number, jag: number, scale: number = 1): AsteroidVertex[] {
-    const vertices: AsteroidVertex[] = [];
-    for (let i = 0; i < points; i++) {
-      const angle = (i / points) * Math.PI * 2;
-      const r = this.radius * scale * (1 - jag + Math.random() * jag * 2);
-      vertices.push({
-        x: Math.cos(angle) * r,
-        y: Math.sin(angle) * r,
-      });
-    }
-    return vertices;
-  }
-
-  private generateCraters(): Crater[] {
-    const n = 2 + Math.floor(Math.random() * 3);
-    const list: Crater[] = [];
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.random() * this.radius * 0.5;
-      list.push({
-        x: Math.cos(a) * d,
-        y: Math.sin(a) * d,
-        r: this.radius * (0.1 + Math.random() * 0.18),
-        lightAngle: -Math.PI * 0.75,
-      });
-    }
-    return list;
-  }
-
-  private generateVeins(): Vein[] {
-    const n = 2 + Math.floor(Math.random() * 3);
-    const veins: Vein[] = [];
-    for (let i = 0; i < n; i++) {
-      const baseAngle = Math.random() * Math.PI * 2;
-      const len = this.radius * (0.6 + Math.random() * 0.6);
-      const startD = -this.radius * 0.4 + Math.random() * this.radius * 0.4;
-      const points: AsteroidVertex[] = [];
-      const segs = 3 + Math.floor(Math.random() * 3);
-      for (let s = 0; s <= segs; s++) {
-        const t = s / segs;
-        const along = startD + t * len;
-        const wobble = (Math.random() - 0.5) * this.radius * 0.18;
-        const a = baseAngle + Math.PI / 2;
-        points.push({
-          x: Math.cos(baseAngle) * along + Math.cos(a) * wobble,
-          y: Math.sin(baseAngle) * along + Math.sin(a) * wobble,
-        });
-      }
-      veins.push({ points });
-    }
-    return veins;
   }
 
   update(dt: number, frozen: boolean): boolean {
@@ -204,162 +128,14 @@ export class Asteroid {
     return true;
   }
 
-  private buildSprite(damageBucket: number): HTMLCanvasElement {
-    const r = this.radius;
-    const pad = Math.ceil(r * 1.2);
-    const dim = pad * 2;
-    const c = document.createElement('canvas');
-    c.width = dim;
-    c.height = dim;
-    const cx = c.getContext('2d')!;
-    cx.translate(pad, pad);
-    const dmg = damageBucket / (DAMAGE_BUCKETS - 1 || 1);
-
-    const palette = {
-      base: this.type.color,
-      highlight: mix(this.type.color, '#ffffff', 0.35),
-      shadow: mix(this.type.color, '#000000', 0.55),
-    };
-
-    cx.beginPath();
-    for (let i = 0; i < this.vertices.length; i++) {
-      if (i === 0) cx.moveTo(this.vertices[i].x, this.vertices[i].y);
-      else cx.lineTo(this.vertices[i].x, this.vertices[i].y);
-    }
-    cx.closePath();
-    cx.fillStyle = palette.base;
-    cx.fill();
-
-    cx.save();
-    cx.clip();
-
-    cx.fillStyle = palette.shadow;
-    cx.globalAlpha = 0.45;
-    cx.beginPath();
-    for (let i = 0; i < this.innerVertices.length; i++) {
-      const v = this.innerVertices[i];
-      const x = v.x + r * 0.35;
-      const y = v.y + r * 0.35;
-      if (i === 0) cx.moveTo(x, y);
-      else cx.lineTo(x, y);
-    }
-    cx.closePath();
-    cx.fill();
-    cx.globalAlpha = 1;
-
-    cx.fillStyle = palette.highlight;
-    cx.globalAlpha = 0.35;
-    cx.beginPath();
-    for (let i = 0; i < this.innerVertices.length; i++) {
-      const v = this.innerVertices[i];
-      const x = v.x - r * 0.3;
-      const y = v.y - r * 0.3;
-      if (i === 0) cx.moveTo(x, y);
-      else cx.lineTo(x, y);
-    }
-    cx.closePath();
-    cx.fill();
-    cx.globalAlpha = 1;
-
-    cx.strokeStyle = 'rgba(0,0,0,0.45)';
-    cx.lineWidth = 1;
-    cx.lineCap = 'round';
-    for (const v of this.veins) {
-      cx.beginPath();
-      cx.moveTo(v.points[0].x, v.points[0].y);
-      for (let i = 1; i < v.points.length; i++) {
-        cx.lineTo(v.points[i].x, v.points[i].y);
-      }
-      cx.stroke();
-    }
-
-    for (const cr of this.craters) {
-      cx.fillStyle = palette.shadow;
-      cx.globalAlpha = 0.85;
-      cx.beginPath();
-      cx.arc(cr.x, cr.y, cr.r, 0, Math.PI * 2);
-      cx.fill();
-
-      cx.globalAlpha = 0.6;
-      cx.strokeStyle = palette.highlight;
-      cx.lineWidth = 1.2;
-      cx.beginPath();
-      cx.arc(cr.x, cr.y, cr.r * 0.95, cr.lightAngle - Math.PI * 0.45, cr.lightAngle + Math.PI * 0.45);
-      cx.stroke();
-
-      cx.globalAlpha = 0.5;
-      cx.strokeStyle = 'rgba(0,0,0,0.7)';
-      cx.beginPath();
-      cx.arc(cr.x, cr.y, cr.r * 0.95, cr.lightAngle + Math.PI - Math.PI * 0.45, cr.lightAngle + Math.PI + Math.PI * 0.45);
-      cx.stroke();
-      cx.globalAlpha = 1;
-    }
-
-    if (damageBucket > 0) {
-      cx.strokeStyle = `rgba(0,0,0,${0.4 + dmg * 0.5})`;
-      cx.lineWidth = 1.4;
-      cx.lineCap = 'round';
-      const cracks = Math.max(1, Math.floor(dmg * 5));
-      for (let i = 0; i < cracks; i++) {
-        const a = (i / cracks) * Math.PI * 2 + (i * 0.37);
-        const midR = r * 0.3;
-        const endR = r * (0.85 + ((i * 0.137) % 0.1));
-        const midX = Math.cos(a) * midR + Math.cos(a + 1.2) * r * 0.12;
-        const midY = Math.sin(a) * midR + Math.sin(a + 1.2) * r * 0.12;
-        cx.beginPath();
-        cx.moveTo(0, 0);
-        cx.lineTo(midX, midY);
-        cx.lineTo(Math.cos(a) * endR, Math.sin(a) * endR);
-        cx.stroke();
-      }
-    }
-
-    cx.restore();
-
-    cx.strokeStyle = 'rgba(0,0,0,0.7)';
-    cx.lineWidth = 1.5;
-    cx.beginPath();
-    for (let i = 0; i < this.vertices.length; i++) {
-      if (i === 0) cx.moveTo(this.vertices[i].x, this.vertices[i].y);
-      else cx.lineTo(this.vertices[i].x, this.vertices[i].y);
-    }
-    cx.closePath();
-    cx.stroke();
-
-    return c;
-  }
-
   draw(ctx: CanvasRenderingContext2D): void {
-    const damageBucket = getDamageBucket(this.hp, this.maxHp);
-    if (!this.sprite || this.spriteDamageBucket !== damageBucket) {
-      this.sprite = this.buildSprite(damageBucket);
-      this.spriteDamageBucket = damageBucket;
-    }
-
     ctx.save();
     ctx.translate(this.x, this.y);
-    ctx.rotate(this.rotation);
-    const half = this.sprite.width * 0.5;
-    ctx.drawImage(this.sprite, -half, -half);
-
-    ctx.beginPath();
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.arc(0, 0, this.radius * 0.42, 0, Math.PI * 2);
-    ctx.fill();
-
-    drawCachedNumber(ctx, this.hp, 0, 0, this.radius * 0.65, 3);
-
-    if (this.hitFlash > 0) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = `rgba(255, 255, 255, ${0.35 * (this.hitFlash / 60)})`;
-      ctx.beginPath();
-      ctx.arc(0, 0, this.radius * 0.95, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
+    drawRock(ctx, this.key, this.variant, this.radius, this.rotation, this.hp / this.maxHp, this.hitFlash / 60);
+    // El número no gira con la roca: siempre se lee derecho.
+    drawCachedNumber(ctx, this.hp, 0, 0, this.radius * 0.62, 4);
     ctx.restore();
   }
-
 
   hit(damage: number): boolean {
     this.hp -= damage;

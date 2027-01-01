@@ -1,5 +1,5 @@
 import type { LeaderboardEntry } from '../core/types.js';
-import { getDesignSVG } from '../core/utils.js';
+import { getDesignPreview } from '../entities/player-render.js';
 import { formatScore } from '../core/constants.js';
 
 const API_BASE = 'https://api.blasto.pro';
@@ -69,96 +69,71 @@ function escapeHtml(str: string): string {
   return d.innerHTML;
 }
 
-function renderLeaderboardRows(
-  container: HTMLElement,
-  entries: LeaderboardEntry[],
-  currentName: string,
-  currentScore: number,
-  showShip: boolean,
-): void {
-  container.innerHTML = '';
-  if (!entries || entries.length === 0) {
-    container.innerHTML = '<div class="lb-empty">Sin puntuaciones aún</div>';
+/** Quién es el jugador en la lista: su nombre con el puntaje de la partida actual o su récord. */
+export interface Me {
+  name: string;
+  score: number;
+  best: number;
+  designId: string;
+  color: string;
+}
+
+const isMine = (e: LeaderboardEntry, me: Me) => e.isMe === true || (e.name === me.name && (e.score === me.score || e.score === me.best));
+
+function message(container: HTMLElement, text: string): void {
+  container.innerHTML = `<p class="lb-empty">${text}</p>`;
+}
+
+/** `from` es la posición (desde 0) de la primera entrada dentro de la tabla completa. */
+function renderRows(container: HTMLElement, entries: LeaderboardEntry[], me: Me, from: number = 0): void {
+  if (entries.length === 0) {
+    message(container, 'Todavía no hay puntajes. Juega una partida para estrenar la tabla.');
     return;
   }
-  entries.forEach((entry, i) => {
-    const row = document.createElement('div');
-    row.className = 'lb-row';
-    const isCurrent = entry.isMe === true || (entry.name === currentName && entry.score === currentScore);
-    if (isCurrent) row.classList.add('current');
-    if (i === 0) row.classList.add('rank-1');
-    else if (i === 1) row.classList.add('rank-2');
-    else if (i === 2) row.classList.add('rank-3');
-    else if (i <= 4) row.classList.add('rank-top5');
-    else if (i <= 9) row.classList.add('rank-top10');
-    else if (i <= 19) row.classList.add('rank-top20');
-    else if (i <= 49) row.classList.add('rank-top50');
-    else if (i <= 99) row.classList.add('rank-top100');
-    let shipHtml = '';
-    if (showShip && entry.designId) {
-      const color = entry.color || '#22d3ee';
-      shipHtml = `<span class="lb-ship">${getDesignSVG(entry.designId, color)}</span>`;
-    }
-    const medals = ['🥇', '🥈', '🥉'];
-    const rankDisplay = i < 3 ? medals[i] : String(i + 1);
-    row.innerHTML = `
-      <span class="lb-rank">${rankDisplay}</span>
-      ${shipHtml}
+  container.innerHTML = entries.map((entry, i) => {
+    const rank = from + i + 1;
+    const cls = `lb-row${rank <= 3 ? ` rank-${rank}` : ''}${isMine(entry, me) ? ' current' : ''}`;
+    return `<div class="${cls}">
+      <span class="lb-rank">${rank}</span>
+      <span class="lb-ship">${getDesignPreview(entry.designId ?? '', entry.color || '#22d3ee')}</span>
       <span class="lb-name">${escapeHtml(entry.name)}</span>
       <span class="lb-score">${formatScore(entry.score)}</span>
-    `;
-    container.appendChild(row);
-  });
+    </div>`;
+  }).join('');
 }
 
-export function renderLocalLeaderboard(container: HTMLElement, currentName: string, currentScore: number): void {
-  const lb = getLocalLeaderboard();
-  renderLeaderboardRows(container, lb, currentName, currentScore, true);
+export function renderLocalLeaderboard(container: HTMLElement, me: Me): void {
+  renderRows(container, getLocalLeaderboard(), me);
 }
 
-export async function renderGlobalLeaderboard(
-  container: HTMLElement,
-  currentName: string,
-  currentScore: number,
-  currentDesignId: string,
-  currentColor: string,
-): Promise<void> {
-  container.innerHTML = '<div class="lb-loading">Cargando...</div>';
+export async function renderGlobalLeaderboard(container: HTMLElement, me: Me): Promise<void> {
+  if (!cachedGlobal) message(container, 'Cargando…');
   const data = await fetchGlobalLeaderboard();
   if (!data) {
-    container.innerHTML = '<div class="lb-empty">No disponible</div>';
+    message(container, 'No hay conexión con la clasificación global. Intenta más tarde.');
     return;
   }
-
-  renderLeaderboardRows(container, withCurrentEntry(data, currentName, currentScore, currentDesignId, currentColor), currentName, currentScore, true);
+  renderRows(container, withCurrentEntry(data, me), me);
 }
 
-export function renderGlobalLeaderboardFromCache(
-  container: HTMLElement,
-  currentName: string,
-  currentScore: number,
-  currentDesignId: string,
-  currentColor: string,
-): void {
-  if (!cachedGlobal) {
-    container.innerHTML = '<div class="lb-loading">Cargando...</div>';
+/** Tres renglones de la tabla global: el del jugador y sus vecinos. */
+export async function renderNearbyGlobal(container: HTMLElement, me: Me): Promise<void> {
+  if (!cachedGlobal) message(container, 'Cargando…');
+  const data = await fetchGlobalLeaderboard();
+  if (!data) {
+    message(container, 'Sin conexión con la clasificación global.');
     return;
   }
-  const data = withCurrentEntry(cachedGlobal.entries, currentName, currentScore, currentDesignId, currentColor);
-  renderLeaderboardRows(container, data, currentName, currentScore, true);
+  const list = withCurrentEntry(data, me);
+  const i = list.findIndex((e) => e.isMe || (e.name === me.name && e.score === me.score));
+  const from = Math.max(0, Math.min(list.length - 3, (i < 0 ? list.length : i) - 1));
+  renderRows(container, list.slice(from, from + 3), me, from);
 }
 
-function withCurrentEntry(
-  entries: LeaderboardEntry[],
-  currentName: string,
-  currentScore: number,
-  currentDesignId: string,
-  currentColor: string,
-): LeaderboardEntry[] {
+function withCurrentEntry(entries: LeaderboardEntry[], me: Me): LeaderboardEntry[] {
   const data = entries.slice();
-  const found = data.some((e) => e.name === currentName && e.score === currentScore);
-  if (!found && currentScore > 0) {
-    data.push({ name: currentName, score: currentScore, designId: currentDesignId, color: currentColor, date: Date.now(), isMe: true });
+  if (me.score > 0 && !data.some((e) => e.name === me.name && e.score === me.score)) {
+    data.push({ name: me.name, score: me.score, designId: me.designId, color: me.color, date: Date.now(), isMe: true });
     data.sort((a, b) => b.score - a.score);
     if (data.length > 100) data.pop();
   }

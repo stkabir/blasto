@@ -6,6 +6,7 @@ import type { AsteroidManager } from '../entities/asteroid.js';
 import type { BossManager } from '../entities/boss.js';
 import type { PowerUpManager, PowerUp } from '../entities/powerup.js';
 import type { Rocket, PowerUpType } from '../core/types.js';
+import { getScreenHeight, getScreenWidth } from '../core/screen.js';
 import { SpatialGrid } from './spatial-grid.js';
 import {
   addFloatingText,
@@ -64,7 +65,6 @@ export function checkAllCollisions(
   powerUpManager: PowerUpManager,
   rockets: Rocket[],
   effects: EffectsState,
-  canvas: HTMLCanvasElement,
 ): number {
   let scoreIncrement = 0;
   const scoreRef = { value: 0 };
@@ -73,7 +73,7 @@ export function checkAllCollisions(
   const asteroidsLen = asteroids.length;
 
   // Construir grilla espacial para colisiones con asteroides.
-  const g = ensureGrid(canvas.width, canvas.height);
+  const g = ensureGrid(getScreenWidth(), getScreenHeight());
   g.clear();
   for (let i = 0; i < asteroidsLen; i++) {
     g.insert(asteroids[i]);

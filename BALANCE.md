@@ -69,7 +69,7 @@ Al dividirse, los hijos saltan hacia arriba (−80 a −120 px/s) y se abren a l
 
 ## Empezar en una ola avanzada
 - Olas disponibles: 1, 6, 11, 16, 21 y 26. Cada una se desbloquea al alcanzarla (`blasto_bestWave`).
-- Se elige en Ajustes → DIFICULTAD.
+- Se elige en el Hangar, en el botón "Desde la ola N".
 - Se empieza con puntaje 0 (sin los bonos de las olas saltadas) y con triple disparo.
 
 ## Jefes

@@ -1,9 +1,11 @@
 // =====================================================
 // Balance/debug tooling. Only active with ?debug=1.
 // Keys: N next wave · B force boss (1-4 picks type) ·
-//       G god mode · K kill everything on screen
+//       G god mode · K kill everything on screen ·
+//       U next power-up · X die
 // =====================================================
 import type { BossTypeKey } from './types.js';
+import { getScreenHeight } from './screen.js';
 import { getPlaytestLogJson } from '../systems/stats.js';
 
 export const DEBUG_ENABLED: boolean = (() => {
@@ -32,6 +34,7 @@ export interface DebugActions {
   killAll(): void;
   /** Suelta el siguiente tipo de power-up (cicla). */
   spawnPowerUp(): void;
+  die(): void;
   isPlaying(): boolean;
 }
 
@@ -72,6 +75,8 @@ export function initDebug(actions: DebugActions): void {
       actions.killAll();
     } else if (k === 'u') {
       actions.spawnPowerUp();
+    } else if (k === 'x') {
+      actions.die();
     }
   });
 
@@ -119,14 +124,14 @@ export function drawDebugOverlay(ctx: CanvasRenderingContext2D, snap: DebugSnaps
     const ttk = snap.dps > 0 ? (snap.bossHp / snap.dps).toFixed(1) + 's' : '∞';
     lines.push(`${snap.bossName} ${snap.bossHp}/${snap.bossMaxHp} · TTK ${ttk}`);
   }
-  lines.push(`[N] ola [B] jefe:${debugFlags.bossType} [1-4] [G] dios:${debugFlags.god ? 'ON' : 'off'} [K] matar`);
+  lines.push(`[N] ola [B] jefe:${debugFlags.bossType} [1-4] [G] dios:${debugFlags.god ? 'ON' : 'off'} [K] matar [U] cristal [X] morir`);
 
   ctx.save();
   ctx.font = '12px monospace';
   const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16;
   const h = lines.length * 16 + 10;
   const x = 8;
-  const y = ctx.canvas.height - h - 52;
+  const y = getScreenHeight() - h - 52;
   ctx.fillStyle = 'rgba(2, 6, 23, 0.75)';
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = '#a5f3fc';

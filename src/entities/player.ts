@@ -2,7 +2,7 @@ import { PLAYER_CONFIG, PLAYER_DESIGNS, BULLET_STYLES, DEFAULT_DESIGN_ID } from 
 import type { PlayerBullet, Rocket, GameInput } from '../core/types.js';
 import { getScreenWidth, getScreenHeight } from '../core/screen.js';
 import type { AsteroidManager } from './asteroid.js';
-import { drawShip, drawPlayerBullets, getWingMounts, type ShipFx } from './player-render.js';
+import { drawShip, drawPlayerBullets, TRIPLE_MOUNTS, type ShipFx } from './player-render.js';
 
 const BULLET_POOL_CAPACITY = 80;
 const bulletPool: PlayerBullet[] = [];
@@ -124,12 +124,11 @@ export class Player {
     this.bullets.push(b);
   }
 
-  /** Bala central + dos laterales en abanico (±12°) desde las puntas de las alas. */
+  /** Bala central + dos laterales en abanico (±12°) desde las cápsulas laterales. */
   fireTriple(): void {
     this.fireNormal();
     const speed = PLAYER_CONFIG.bulletSpeed;
-    const design = PLAYER_DESIGNS[this.designId] || PLAYER_DESIGNS[DEFAULT_DESIGN_ID];
-    const [lx, ly, rx, ry] = getWingMounts(design.tips);
+    const [lx, ly, rx, ry] = TRIPLE_MOUNTS;
     const r = this.radius;
     const spread = (12 * Math.PI) / 180;
     for (const [mx, my, side] of [[lx, ly, -1], [rx, ry, 1]] as const) {

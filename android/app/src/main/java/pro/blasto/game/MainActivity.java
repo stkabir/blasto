@@ -5,6 +5,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -15,6 +16,20 @@ public class MainActivity extends BridgeActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         tuneWebViewForGameRendering();
         hideSystemUI();
+        handleBackButton();
+    }
+
+    /** Atrás cierra el menú abierto o pausa la partida. En el inicio, manda la app al fondo. */
+    private void handleBackButton() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                getBridge().getWebView().evaluateJavascript(
+                    "!!(window.blastoBack && window.blastoBack())",
+                    handled -> { if (!"true".equals(handled)) moveTaskToBack(true); }
+                );
+            }
+        });
     }
 
     private void tuneWebViewForGameRendering() {

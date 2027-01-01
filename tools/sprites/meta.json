@@ -1,0 +1,292 @@
+{
+  "boss:asteroid_spawner": {
+    "size": 352,
+    "half": 1.35,
+    "cols": 3,
+    "rows": 1
+  },
+  "boss:horizontal": {
+    "size": 256,
+    "half": 1.4,
+    "cols": 7,
+    "rows": 2
+  },
+  "boss:pattern": {
+    "size": 288,
+    "half": 1.45,
+    "cols": 2,
+    "rows": 1
+  },
+  "boss:serpent": {
+    "size": 176,
+    "half": 1.65,
+    "cols": 5,
+    "rows": 1
+  },
+  "hangar:crescent": {
+    "size": 352,
+    "cols": 4,
+    "frames": 12,
+    "half": 1.28,
+    "tilt": 0.78,
+    "yaw": 0.55,
+    "bank": -0.4
+  },
+  "hangar:interceptor": {
+    "size": 352,
+    "cols": 4,
+    "frames": 12,
+    "half": 1.28,
+    "tilt": 0.78,
+    "yaw": 0.55,
+    "bank": -0.4
+  },
+  "hangar:mantis": {
+    "size": 352,
+    "cols": 4,
+    "frames": 12,
+    "half": 1.28,
+    "tilt": 0.78,
+    "yaw": 0.55,
+    "bank": -0.4
+  },
+  "hangar:raptor": {
+    "size": 352,
+    "cols": 4,
+    "frames": 12,
+    "half": 1.28,
+    "tilt": 0.78,
+    "yaw": 0.55,
+    "bank": -0.4
+  },
+  "hangar:titan": {
+    "size": 352,
+    "cols": 4,
+    "frames": 12,
+    "half": 1.28,
+    "tilt": 0.78,
+    "yaw": 0.55,
+    "bank": -0.4
+  },
+  "hangar:wing": {
+    "size": 352,
+    "cols": 4,
+    "frames": 12,
+    "half": 1.28,
+    "tilt": 0.78,
+    "yaw": 0.55,
+    "bank": -0.4
+  },
+  "powerups:all": {
+    "ids": [
+      "triple",
+      "rocket",
+      "shield",
+      "freeze",
+      "life"
+    ]
+  },
+  "rock:BLUE": {
+    "size": 192
+  },
+  "rock:LIGHT": {
+    "size": 128
+  },
+  "rock:MED": {
+    "size": 176
+  },
+  "rock:PURPLE": {
+    "size": 240
+  },
+  "rock:RED": {
+    "size": 288
+  },
+  "ship:crescent": {
+    "engines": [
+      [
+        -0.5,
+        0.98
+      ],
+      [
+        0,
+        1.1
+      ],
+      [
+        0.5,
+        0.98
+      ]
+    ],
+    "tips": [
+      [
+        -0.56,
+        -1.05
+      ],
+      [
+        0.56,
+        -1.05
+      ]
+    ]
+  },
+  "ship:interceptor": {
+    "engines": [
+      [
+        -0.235,
+        0.86
+      ],
+      [
+        0.235,
+        0.86
+      ]
+    ],
+    "tips": [
+      [
+        -0.9,
+        -0.5
+      ],
+      [
+        0.9,
+        -0.5
+      ]
+    ]
+  },
+  "ship:mantis": {
+    "engines": [
+      [
+        0,
+        1.08
+      ]
+    ],
+    "tips": [
+      [
+        -0.87,
+        -0.92
+      ],
+      [
+        0.87,
+        -0.92
+      ]
+    ]
+  },
+  "ship:raptor": {
+    "engines": [
+      [
+        -0.24,
+        0.92
+      ],
+      [
+        0.24,
+        0.92
+      ]
+    ],
+    "tips": [
+      [
+        -1.02,
+        0.6
+      ],
+      [
+        1.02,
+        0.6
+      ]
+    ]
+  },
+  "ship:titan": {
+    "engines": [
+      [
+        -0.84,
+        0.92
+      ],
+      [
+        0,
+        1
+      ],
+      [
+        0.84,
+        0.92
+      ]
+    ],
+    "tips": [
+      [
+        -1.04,
+        -0.1
+      ],
+      [
+        1.04,
+        -0.1
+      ]
+    ]
+  },
+  "ship:wing": {
+    "engines": [
+      [
+        -0.38,
+        0.8
+      ],
+      [
+        0.38,
+        0.8
+      ]
+    ],
+    "tips": [
+      [
+        -1.05,
+        0.5
+      ],
+      [
+        1.05,
+        0.5
+      ]
+    ]
+  },
+  "shots:all": {
+    "styles": [
+      "glow",
+      "elongated",
+      "dual",
+      "beam",
+      "spark",
+      "vortex",
+      "plasma",
+      "enemy"
+    ],
+    "w": 80,
+    "h": 160,
+    "frames": 8
+  },
+  "sky:abyss": {
+    "body": true
+  },
+  "sky:aurora": {
+    "body": true
+  },
+  "sky:crimson": {
+    "body": true
+  },
+  "sky:deep": {
+    "body": true
+  },
+  "sky:grid": {
+    "body": true
+  },
+  "sky:inferno": {
+    "body": true
+  },
+  "sky:nebula": {
+    "body": true
+  },
+  "sky:paradise": {
+    "body": true
+  },
+  "sky:starfield": {
+    "body": true
+  },
+  "thumbs:all": {
+    "ids": [
+      "wing",
+      "crescent",
+      "interceptor",
+      "raptor",
+      "titan",
+      "mantis"
+    ]
+  }
+}

@@ -50,6 +50,12 @@ async function build() {
     if (fs.existsSync(path.join(__dirname, 'privacy'))) {
       copyDir(path.join(__dirname, 'privacy'), path.join(__dirname, 'www', 'privacy'));
     }
+    for (const dir of ['sprites', 'bg', 'fonts']) {
+      const from = path.join(__dirname, 'assets', dir);
+      const to = path.join(__dirname, 'www', 'assets', dir);
+      fs.rmSync(to, { recursive: true, force: true });
+      copyDir(from, to);
+    }
     for (const f of ['favicon.svg', 'favicon.png', 'social.png']) {
       const src = path.join(__dirname, f);
       if (fs.existsSync(src)) {
