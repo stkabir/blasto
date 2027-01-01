@@ -1,7 +1,7 @@
 # Blasto - Agent Instructions
 
 ## Project Overview
-Blasto (v2.0.1) is a vertical arcade shooter built with TypeScript + HTML5 Canvas 2D. Ships, enemies, power-ups, shots and backgrounds are pre-rendered 3D sprites (baked with Three.js, drawn with `drawImage`). ES modules bundled with esbuild. Web (blasto.pro) + Android (Capacitor 8).
+Blasto (v2.1.0) is a vertical arcade shooter built with TypeScript + HTML5 Canvas 2D. Ships, enemies, power-ups, shots and backgrounds are pre-rendered 3D sprites (baked with Three.js, drawn with `drawImage`). ES modules bundled with esbuild. Web (blasto.pro) + Android (Capacitor 8).
 
 ## Project Structure
 
@@ -73,7 +73,7 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - JDK 21 + Android SDK (`android/local.properties`).
 - Release signing: `android/app/blasto-release.jks` + `android/app/release-signing.properties` (never commit).
 - Build: `pnpm run build` → `pnpm exec cap sync android` → `cd android && .\gradlew assembleRelease` (APK) / `bundleRelease` (AAB).
-- Full procedure in `RELEASE.md`. Current: versionName 2.0.1, versionCode 14.
+- Full procedure in `RELEASE.md`. Current: versionName 2.1.0, versionCode 15.
 
 ## Game Balance (details in `BALANCE.md`)
 
