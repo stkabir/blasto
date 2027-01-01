@@ -194,7 +194,7 @@ Default/fallback design: `wing` (`DEFAULT_DESIGN_ID`). Unknown ids (localStorage
 - `account.startRun()` opens a run on the server, which checks the score against the elapsed time. Offline runs submit without `runId` and stay unverified. The `runId` is kept in `blasto_savedGame`.
 - The player picks a frame, an avatar and a card background (`account.setLook`). The leaderboard shows all three; rank and medals appear only in Perfil.
 - New item: entry in `src/ui/rewards.ts` or `avatars.ts` (plus `.reward-<id>` / `.card-<id>` in `css/styles.css`) and the same id in the API's `server/catalog.js`. `points` must match on both sides.
-- Quality (1 normal blue, 2 élite purple, 3 legendario gold) is shown only by the border in the picker. Only legendary items are animated; on the leaderboard, card backgrounds move only in the top 3.
+- Quality (1 normal blue, 2 élite purple, 3 legendario gold) is shown only by the border in the picker. Legendary items are animated, and so are the frames marked `animated` (both Sage and Wing); on the leaderboard, card backgrounds move only in the top 3.
 - Frames of the tester groups are given with codes, but the UI says they come from an event: `founder` (purple) and `founder2` (green) are both called Sage, 15 each; `wing` Wing has both colors, 3 in total. `pioneer` belongs to the first 50 players, worked out by the API.
 - Locked items can be previewed on the Perfil card. The preview is never saved or sent.
 - Rank (best verified score) and medals come from the API with their limits. New level: entry in `LEVELS` (`medals.ts`), its drawing in `medals.ts` and `ranks.ts`, and its number in the API. `levels` in `MEDALS` is only the fallback without an account.

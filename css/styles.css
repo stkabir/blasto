@@ -1041,8 +1041,8 @@ body {
     height: 78%;
 }
 
-/* Legendarios: halo que respira y una luz que recorre el marco. */
-.ship-frame.legendary::before {
+/* Marcos animados: halo que respira y una luz que recorre el marco. */
+.ship-frame.animated::before {
     content: '';
     position: absolute;
     inset: -14%;

@@ -9,7 +9,7 @@ import { formatScore } from '../core/constants.js';
 import { shine } from './shine.js';
 import type { RewardRef } from '../core/types.js';
 
-/** 1 normal, 2 élite, 3 legendario. Solo los legendarios tienen animación. */
+/** 1 normal, 2 élite, 3 legendario. */
 export type Quality = 1 | 2 | 3;
 export const QUALITIES = ['Normal', 'Élite', 'Legendario'];
 
@@ -23,6 +23,8 @@ export interface Item {
 }
 
 interface FrameLook extends Item {
+  /** Halo y luz que recorre el marco. Los legendarios siempre los llevan. */
+  animated?: boolean;
   /** Tamaño de la serie en los numerados: "Sage 03/15". */
   total?: number;
   /** Interior de un SVG de 48×48; el avatar ocupa el centro. */
@@ -75,6 +77,7 @@ export const FRAMES: Record<string, FrameLook> = {
     name: 'Sage',
     quality: 2,
     event: EVENT,
+    animated: true,
     total: 15,
     frame: SAGE,
   },
@@ -82,6 +85,7 @@ export const FRAMES: Record<string, FrameLook> = {
     name: 'Sage',
     quality: 2,
     event: EVENT,
+    animated: true,
     total: 15,
     frame: SAGE,
   },
@@ -89,6 +93,7 @@ export const FRAMES: Record<string, FrameLook> = {
     name: 'Wing',
     quality: 2,
     event: EVENT,
+    animated: true,
     total: 3,
     frame: WING,
   },
@@ -142,8 +147,9 @@ const strokes = (frame: string): string => '<svg xmlns="http://www.w3.org/2000/s
 /** El avatar (o la nave, si no eligió uno) con su marco, si tiene. */
 export function framedShip(designId: string, color: string, reward?: RewardRef | null, avatar?: string | null): string {
   const r = look(reward);
-  const frame = r ? `<svg viewBox="0 0 48 48" aria-hidden="true">${r.frame}</svg>${r.quality === 3 ? shine(strokes(r.frame)) : ''}` : '';
-  return `<span class="ship-frame ${rewardClass(reward)}${r?.quality === 3 ? ' legendary' : ''}">${frame}${avatarImage(avatar, designId, color)}</span>`;
+  const animated = r?.animated || r?.quality === 3;
+  const frame = r ? `<svg viewBox="0 0 48 48" aria-hidden="true">${r.frame}</svg>${animated ? shine(strokes(r.frame)) : ''}` : '';
+  return `<span class="ship-frame ${rewardClass(reward)}${animated ? ' animated' : ''}">${frame}${avatarImage(avatar, designId, color)}</span>`;
 }
 
 /** Fondo de la tarjeta del perfil o del renglón. Va como primer hijo de un elemento `.has-card`. */
