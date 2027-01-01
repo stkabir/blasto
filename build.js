@@ -52,6 +52,8 @@ async function build() {
     }
     for (const dir of ['sprites', 'bg', 'fonts']) {
       const from = path.join(__dirname, 'assets', dir);
+      // The Docker build stage has no assets: the image copies them straight from the repo.
+      if (!fs.existsSync(from)) continue;
       const to = path.join(__dirname, 'www', 'assets', dir);
       fs.rmSync(to, { recursive: true, force: true });
       copyDir(from, to);
@@ -84,4 +86,7 @@ function copyDir(src, dest) {
   }
 }
 
-build().catch(() => process.exit(1));
+build().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
