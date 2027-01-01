@@ -1,5 +1,5 @@
 import type { LeaderboardEntry, RewardRef } from '../core/types.js';
-import { account, API_BASE } from '../core/account.js';
+import { API_BASE, DEFAULT_NAME, account } from '../core/account.js';
 import { formatScore } from '../core/constants.js';
 import { cardBackground, framedShip, rewardClass, rewardTitle } from './rewards.js';
 
@@ -9,7 +9,7 @@ const CACHE_TTL_MS = 60_000;
 
 export const LOCAL_TOP_LIMIT = 5;
 /** Puntajes por jugador en la tabla global; la API aplica el mismo límite. */
-const GLOBAL_PER_PLAYER = 5;
+const GLOBAL_PER_PLAYER = 1;
 
 export function getLocalLeaderboard(): LeaderboardEntry[] {
   try {
@@ -93,25 +93,29 @@ export interface Me {
   card?: string;
 }
 
-const isMine = (e: LeaderboardEntry, me: Me) => e.isMe === true
-  || (e.tag ? e.tag === me.tag : e.name === me.name && (e.score === me.score || e.score === me.best));
+/** La tabla global junta por nombre, así que el renglón puede llevar el #ID de otra cuenta del jugador. */
+function isMine(e: LeaderboardEntry, me: Me): boolean {
+  if (e.isMe || (e.tag && e.tag === me.tag)) return true;
+  // Con el nombre de fábrica, dos cuentas son dos personas.
+  return e.name.toLowerCase() === me.name.toLowerCase() && !(e.tag && e.name === DEFAULT_NAME);
+}
 
 const isCurrentRun = (e: LeaderboardEntry, me: Me) => e.isMe === true
-  || (e.score === me.score && (e.tag ? e.tag === me.tag : e.name === me.name));
+  || (e.score === me.score && isMine(e, me));
 
 function message(container: HTMLElement, text: string): void {
   container.innerHTML = `<p class="lb-empty">${text}</p>`;
 }
 
 /** `from` es la posición (desde 0) de la primera entrada dentro de la tabla completa. */
-function renderRows(container: HTMLElement, entries: LeaderboardEntry[], me: Me, from: number = 0): void {
+function renderRows(container: HTMLElement, entries: LeaderboardEntry[], me: Me, from: number = 0, mine = isMine): void {
   if (entries.length === 0) {
     message(container, 'Todavía no hay puntajes. Juega una partida para estrenar la tabla.');
     return;
   }
   container.innerHTML = entries.map((entry, i) => {
     const rank = from + i + 1;
-    const cls = `lb-row has-card${rank <= 3 ? ` rank-${rank}` : ''}${isMine(entry, me) ? ' current' : ''} ${rewardClass(entry.reward)}`;
+    const cls = `lb-row has-card${rank <= 3 ? ` rank-${rank}` : ''}${mine(entry, me) ? ' current' : ''} ${rewardClass(entry.reward)}`;
     const details = [rewardTitle(entry.reward), entry.tag ? `#${entry.tag}` : ''].filter(Boolean).join(' · ');
     return `<div class="${cls}">${cardBackground(entry.card)}
       <span class="lb-rank">${rank}</span>
@@ -123,7 +127,8 @@ function renderRows(container: HTMLElement, entries: LeaderboardEntry[], me: Me,
 }
 
 export function renderLocalLeaderboard(container: HTMLElement, me: Me): void {
-  renderRows(container, getLocalLeaderboard(), me);
+  // Aquí casi todo es del mismo jugador: solo resalta su última partida y su récord.
+  renderRows(container, getLocalLeaderboard(), me, 0, (e) => e.name === me.name && (e.score === me.score || e.score === me.best));
 }
 
 export async function renderGlobalLeaderboard(container: HTMLElement, me: Me): Promise<void> {
@@ -154,7 +159,7 @@ export async function renderNearbyGlobal(container: HTMLElement, me: Me): Promis
 function withCurrentEntry(entries: LeaderboardEntry[], me: Me, limit: number = Infinity): LeaderboardEntry[] {
   const data = entries.slice();
   if (me.score > 0 && !data.some((e) => isCurrentRun(e, me))) {
-    const mine = data.filter((e) => (me.tag ? e.tag === me.tag : !e.tag && e.name === me.name));
+    const mine = data.filter((e) => isMine(e, me));
     if (mine.length >= limit) {
       const lowest = mine[mine.length - 1];
       if (lowest.score >= me.score) return data;

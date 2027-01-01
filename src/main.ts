@@ -38,7 +38,7 @@ import { selectDesign, selectColor, SettingsLists, type CustomizationState } fro
 import { Screens } from './ui/screens.js';
 import { ProfileScreen } from './ui/profile.js';
 import { WelcomeSheet } from './ui/welcome.js';
-import { account, cleanName } from './core/account.js';
+import { DEFAULT_NAME, account, cleanName } from './core/account.js';
 import { drawRocket, drawFreezeVignette } from './entities/powerup-render.js';
 import { getWordmarkSVG, getSplashLogoSVG } from './ui/logo.js';
 import { Hangar } from './ui/hangar.js';
@@ -117,8 +117,7 @@ class Game {
     this.recordEl = $('hud-record');
     this.nameInput = $('gameover-name-input') as HTMLInputElement;
 
-    const newcomer = !account.profile && !account.closed && !localStorage.getItem('blasto_playerName') && !localStorage.getItem('blasto_high');
-    this.playerName = cleanName(localStorage.getItem('blasto_playerName') ?? '') || 'Jugador 1';
+    this.playerName = cleanName(localStorage.getItem('blasto_playerName') ?? '') || DEFAULT_NAME;
     $('start-name-display').textContent = this.playerName;
 
     // Diseños eliminados (triangle, phoenix, …) caen al diseño por defecto.
@@ -155,7 +154,8 @@ class Game {
     this.initScreens();
     this.updateStartButtons();
     this.screens.open('hangar', false);
-    if (newcomer) this.welcome.open(() => undefined, true);
+    // También en un dispositivo que ya tenía nombre: la cuenta puede existir en otro, así que nunca se crea sin preguntar.
+    if (!account.profile && !account.closed) this.welcome.open(() => undefined, true);
 
     this.resize();
     window.addEventListener('resize', () => this.resize());

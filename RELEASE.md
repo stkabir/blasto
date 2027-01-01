@@ -1,6 +1,6 @@
 # Blasto — Cómo publicar una versión
 
-Versión actual: **2.1.0** (versionCode **16**).
+Versión actual: **2.1.1** (versionCode **17**).
 
 ## 1. Antes de empezar
 - Working tree limpio en `main`, con todo commiteado.
@@ -47,7 +47,7 @@ git push origin main --tags
 ## 6. Play Console
 1. Abrir **Blasto** en Play Console, elegir el track y **Create new release**.
 2. Subir `app-release.aab`.
-3. Pegar las notas de `RELEASE_NOTES_v2.1.0.md`.
+3. Pegar las notas de `RELEASE_NOTES_v2.1.1.md`.
 4. Revisar la versión y publicar.
 
 ## Problemas comunes

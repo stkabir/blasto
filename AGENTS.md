@@ -1,7 +1,7 @@
 # Blasto - Agent Instructions
 
 ## Project Overview
-Blasto (v2.1.0) is a vertical arcade shooter built with TypeScript + HTML5 Canvas 2D. Ships, enemies, power-ups, shots and backgrounds are pre-rendered 3D sprites (baked with Three.js, drawn with `drawImage`). ES modules bundled with esbuild. Web (blasto.pro) + Android (Capacitor 8).
+Blasto (v2.1.1) is a vertical arcade shooter built with TypeScript + HTML5 Canvas 2D. Ships, enemies, power-ups, shots and backgrounds are pre-rendered 3D sprites (baked with Three.js, drawn with `drawImage`). ES modules bundled with esbuild. Web (blasto.pro) + Android (Capacitor 8).
 
 ## Project Structure
 
@@ -71,7 +71,7 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - JDK 21 + Android SDK (`android/local.properties`).
 - Release signing: `android/app/blasto-release.jks` + `android/app/release-signing.properties` (never commit).
 - Build: `pnpm run build` → `pnpm exec cap sync android` → `cd android && .\gradlew assembleRelease` (APK) / `bundleRelease` (AAB).
-- Full procedure in `RELEASE.md`. Current: versionName 2.1.0, versionCode 16.
+- Full procedure in `RELEASE.md`. Current: versionName 2.1.1, versionCode 17.
 
 ## Game Balance (details in `BALANCE.md`)
 
@@ -181,12 +181,12 @@ Default/fallback design: `wing` (`DEFAULT_DESIGN_ID`). Unknown ids (localStorage
 
 ## Leaderboards
 - Local: `blasto_leaderboard`, top 5 by score.
-- Global: `https://api.blasto.pro` — `GET /api/get-leaderboard?limit=100`, `POST /api/submit-score`. 4 s timeout, 60 s cache. At most 5 scores per player.
+- Global: `https://api.blasto.pro` — `GET /api/get-leaderboard?limit=100`, `POST /api/submit-score`. 4 s timeout, 60 s cache. Only the best score of each name: the API merges devices and accounts that share it, with the look of the account that scored the most. Accounts still called "Jugador 1" are not merged.
 - API code: `C:\laragon\www\api-blasto`. `?api=local` points the game at `http://localhost:3000`, and accounts at `http://localhost:3001`.
 
 ## Accounts and Rewards
 - Accounts are shared with the other games and live in `C:\laragon\www\juegos\cuentas-api` (`https://cuentas.staytruemx.com`): name, `#TAG` and secret code. Scores and rewards stay in the Blasto API. Any game can create the account.
-- First launch opens the `welcome` sheet (`src/ui/welcome.ts`): create the account with a name, sign in with a code, or play without one (`account.decline()`). Devices that already had a name get the account when a run starts. Without an account, or while its code has not been seen (`codeSeen`), the game-over screen shows an invitation; a score waits there unsent until the player leaves, so an account created on that screen gets it.
+- Every launch without an account opens the `welcome` sheet (`src/ui/welcome.ts`) until the player decides: create the account with a name, sign in with a code, or play without one (`account.decline()`). Accounts are never created without asking, because the player may have one on another device; if the name is taken, the sheet suggests signing in. A run creates the account only when it was asked for and there was no connection. Without an account, or while its code has not been seen (`codeSeen`), the game-over screen shows an invitation; a score waits there unsent until the player leaves, so an account created on that screen gets it.
 - Public `#TAG` (4 chars) identifies it; the secret code (`XXXX-XXXX-XXXX`) is the only key and opens it on other devices. Changing the code signs out the others.
 - "Borrar datos de Blasto" (`eraseGame`) erases this game only; "Borrar cuenta" (`remove`) erases every game. Calling the Blasto API marks the account as active here, so `refresh()` skips it when it is not active.
 - `account.startRun()` opens a run on the server, which checks the score against the elapsed time. Offline runs submit without `runId` and stay unverified. The `runId` is kept in `blasto_savedGame`.

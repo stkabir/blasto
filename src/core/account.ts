@@ -11,6 +11,8 @@ const LOCAL = new URLSearchParams(location.search).get('api') === 'local';
 export const API_BASE = LOCAL ? 'http://localhost:3000' : 'https://api.blasto.pro';
 const ACCOUNTS_BASE = LOCAL ? 'http://localhost:3001' : 'https://cuentas.staytruemx.com';
 export const GAME_ID = 'blasto';
+/** El nombre de quien nunca escribió uno. */
+export const DEFAULT_NAME = 'Jugador 1';
 
 const KEY = 'blasto_account';
 /** Sin cuenta a propósito (no la quiso, cambió el código o la borró): no se crea otra sin que la pidan. */
@@ -118,6 +120,11 @@ class AccountStore {
       return this.account !== null;
     });
     return this.creating;
+  }
+
+  /** ¿Otra cuenta de Blasto usa ese nombre? Sin conexión no se sabe y no estorba. */
+  async nameTaken(name: string): Promise<boolean> {
+    return (await this.game<{ exists: boolean }>('GET', `/players/exists?name=${encodeURIComponent(name)}`)).data?.exists === true;
   }
 
   /** Crea la cuenta porque el jugador lo pidió, y la deja activa en Blasto. */
