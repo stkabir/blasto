@@ -3,12 +3,13 @@
 // marco, avatar y fondo, canje de códigos, juegos de la cuenta
 // y acceso desde otros dispositivos.
 // =====================================================
-import { account, GAME_ID, type Progress, type Slot } from '../core/account.js';
+import { account, GAME_ID, type Slot } from '../core/account.js';
 import { formatScore } from '../core/constants.js';
 import { soundManager } from '../systems/audio.js';
 import { AVATARS } from './avatars.js';
 import { icon } from './icons.js';
-import { LEVELS, MEDALS, medalImage } from './medals.js';
+import { LEVELS } from './medals.js';
+import { MedalsScreen, renderShownMedals } from './medals-screen.js';
 import { rankImage } from './ranks.js';
 import { CARDS, FRAMES, QUALITIES, cardBackground, framedShip, requirement, rewardTitle, type Item } from './rewards.js';
 import { bindRadioKeys, checkRadio, type Screens } from './screens.js';
@@ -73,6 +74,7 @@ export class ProfileScreen {
       $(id).addEventListener('click', () => { soundManager.play(sound); fn(); });
 
     screens.add('profile', { el: $('profile-screen'), cover: true, focus: '#profile-back', back: () => screens.close('profile') });
+    new MedalsScreen(screens);
     screens.addSheet('code', 'code-sheet', 'input');
     screens.addSheet('confirm', 'confirm-sheet', '#confirm-no');
     on('profile-back', () => screens.back(), 'menu_back');
@@ -149,7 +151,7 @@ export class ProfileScreen {
   render(status: string = ''): void {
     const p = account.profile;
     this.renderCard();
-    this.renderMedals();
+    renderShownMedals();
     $('profile-status').textContent = status || (p ? ''
       : 'Crea tu cuenta para tener tu #ID en la clasificación y entrar en otros dispositivos y juegos. No pide correo ni contraseña.');
     $('profile-access').classList.toggle('hidden', !p);
@@ -207,21 +209,6 @@ export class ProfileScreen {
       stats.push([`Para ${LEVELS[rank.level].name}`, formatScore(rank.levels[rank.level])]);
     }
     $('profile-stats').innerHTML = stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
-  }
-
-  private renderMedals(): void {
-    const medals = (account.profile?.medals ?? []).filter((m) => Object.prototype.hasOwnProperty.call(MEDALS, m.id));
-    $('profile-medals').classList.toggle('hidden', medals.length === 0);
-    $('medal-list').innerHTML = medals.map((m) => {
-      const level = Math.min(m.level, LEVELS.length);
-      return `<li>${medalImage(m.id, level)}<b>${MEDALS[m.id].name}</b><small>${level ? LEVELS[level - 1].name : 'Sin nivel'}</small>${this.progressBar(m)}</li>`;
-    }).join('');
-  }
-
-  private progressBar(m: Progress): string {
-    const next = m.levels[m.level];
-    return `<span class="medal-bar" aria-hidden="true"><i style="width:${next ? Math.min(100, (m.value / next) * 100) : 100}%"></i></span>`
-      + `<small>${next ? `${formatScore(m.value)} de ${formatScore(next)}` : formatScore(m.value)}</small>`;
   }
 
   /** Qué se está probando y qué falta para tenerlo. */

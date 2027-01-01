@@ -50,6 +50,8 @@ interface GameData {
   since: string | null;
   rank: Progress | null;
   medals: ({ id: string } & Progress)[];
+  /** Las que eligió para el perfil, en orden. null = nunca eligió. */
+  shownMedals: string[] | null;
 }
 
 export type Slot = 'frame' | 'avatar' | 'card';
@@ -71,7 +73,7 @@ interface Reply<T> {
   data: T | null;
 }
 
-const NO_DATA: GameData = { best: 0, reward: null, avatar: null, card: null, rewards: [], runs: 0, since: null, rank: null, medals: [] };
+const NO_DATA: GameData = { best: 0, reward: null, avatar: null, card: null, rewards: [], runs: 0, since: null, rank: null, medals: [], shownMedals: null };
 
 /** Deja solo lo que aceptan todos los juegos: 12 letras, números, espacios y . _ - */
 export function cleanName(raw: string): string {
@@ -176,6 +178,11 @@ class AccountStore {
     return this.update(await this.game<{ player: GameData }>('POST', '/me/look', { slot, id }));
   }
 
+  /** Medallas del perfil, en orden. */
+  async setShownMedals(medals: string[]): Promise<number> {
+    return this.update(await this.game<{ player: GameData }>('POST', '/me/medals', { medals }));
+  }
+
   /** Borra los datos en línea de Blasto. La cuenta y los demás juegos siguen igual. */
   async eraseGame(): Promise<boolean> {
     const { status } = await this.game('DELETE', '/me');
@@ -217,8 +224,8 @@ class AccountStore {
   private update({ status, data }: Reply<{ player: GameData }>): number {
     if (data) {
       // El nombre y el #ID también vienen, pero manda el servicio de cuentas.
-      const { best, reward, avatar, card, rewards, runs, since, rank, medals } = { ...NO_DATA, ...data.player };
-      this.merge({ best, reward, avatar, card, rewards, runs, since, rank, medals });
+      const { best, reward, avatar, card, rewards, runs, since, rank, medals, shownMedals } = { ...NO_DATA, ...data.player };
+      this.merge({ best, reward, avatar, card, rewards, runs, since, rank, medals, shownMedals });
     }
     return status;
   }

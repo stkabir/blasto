@@ -29,6 +29,11 @@ interface FrameLook extends Item {
   frame: string;
 }
 
+const FOUNDER = '<path class="plate" d="M13 4h22l9 9v22l-9 9H13l-9-9V13z"/>'
+  + '<path d="M17 4h-4l-9 9v22l9 9h4M31 4h4l9 9v22l-9 9h-4"/>'
+  + '<path class="thin" d="M14.5 7.5l-7 7v19l7 7M33.5 7.5l7 7v19l-7 7"/>'
+  + '<path class="solid" d="M24-1l6 5-6 5-6-5zM24 39l6 5-6 5-6-5zM-1 24l5-6v12zM49 24l-5-6v12z"/>';
+
 export const FRAMES: Record<string, FrameLook> = {
   pilot: {
     name: 'Piloto',
@@ -52,10 +57,15 @@ export const FRAMES: Record<string, FrameLook> = {
     quality: 3,
     code: true,
     total: 12,
-    frame: '<path class="plate" d="M13 4h22l9 9v22l-9 9H13l-9-9V13z"/>'
-      + '<path d="M17 4h-4l-9 9v22l9 9h4M31 4h4l9 9v22l-9 9h-4"/>'
-      + '<path class="thin" d="M14.5 7.5l-7 7v19l7 7M33.5 7.5l7 7v19l-7 7"/>'
-      + '<path class="solid" d="M24-1l6 5-6 5-6-5zM24 39l6 5-6 5-6-5zM-1 24l5-6v12zM49 24l-5-6v12z"/>',
+    frame: FOUNDER,
+  },
+  // Segundo grupo de testers: mismo diseño, otro color.
+  founder2: {
+    name: 'Fundador',
+    quality: 3,
+    code: true,
+    total: 12,
+    frame: FOUNDER,
   },
   legend: {
     name: 'Leyenda',

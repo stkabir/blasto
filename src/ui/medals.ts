@@ -21,11 +21,53 @@ export const LEVELS: Level[] = [
   { name: 'Diamante', light: '#ffffff', mid: '#9b7bff', dark: '#2a1670' },
 ];
 
-/** Iconos centrados en 0,0, dentro de ±8. */
-export const MEDALS: Record<string, { name: string; icon: string }> = {
-  runs: { name: 'Veterano', icon: '<path d="M0-8.5l2.6 7L8 4v3L2.6 5 0 7.5-2.6 5-8 7V4l5.4-5.5z"/>' },
-  days: { name: 'Constancia', icon: '<path d="M.8-9C1.5-4.5 6.3-2.5 6.3 2.2A6.2 6.2 0 0 1 0 8.3a6.2 6.2 0 0 1-6.3-6.1c0-2.7 1.5-4.4 2.7-6 .3 1.7.9 2.6 2 3.1C-2.2-3.5-1.3-6.5.8-9z"/>' },
-  items: { name: 'Coleccionista', icon: '<path d="M-4.5-7h9L8.5-2.5 0 8l-8.5-10.5z"/><path d="M-8.5-2.5h17M-3-2.5L0 8 3-2.5 0-7z" fill="none" stroke="#000" stroke-opacity=".45"/>' },
+interface MedalLook {
+  name: string;
+  /** Cómo se gana. */
+  how: string;
+  /** Solo para mostrarlos sin cuenta: con cuenta mandan los de la API. */
+  levels: number[];
+  /** Centrado en 0,0, dentro de ±8. */
+  icon: string;
+}
+
+export const MEDALS: Record<string, MedalLook> = {
+  runs: {
+    name: 'Veterano',
+    how: 'Termina partidas con conexión.',
+    levels: [10, 50, 200, 500, 1000],
+    icon: '<path d="M0-8.5l2.6 7L8 4v3L2.6 5 0 7.5-2.6 5-8 7V4l5.4-5.5z"/>',
+  },
+  days: {
+    name: 'Constancia',
+    how: 'Juega en días distintos. No tienen que ser seguidos.',
+    levels: [3, 10, 30, 100, 365],
+    icon: '<path d="M.8-9C1.5-4.5 6.3-2.5 6.3 2.2A6.2 6.2 0 0 1 0 8.3a6.2 6.2 0 0 1-6.3-6.1c0-2.7 1.5-4.4 2.7-6 .3 1.7.9 2.6 2 3.1C-2.2-3.5-1.3-6.5.8-9z"/>',
+  },
+  streak: {
+    name: 'Racha',
+    how: 'Juega varios días seguidos. Cuenta tu racha más larga.',
+    levels: [2, 5, 10, 20, 50],
+    icon: '<path d="M2.5-9L-6.5 1.5h5L-3 9 6.5-2.5h-5z"/>',
+  },
+  total: {
+    name: 'Artillero',
+    how: 'Suma puntos entre todas tus partidas con conexión.',
+    levels: [250_000, 1_000_000, 5_000_000, 20_000_000, 50_000_000],
+    icon: '<path d="M-7.5 7v-7q0-4 2-6 2 2 2 6v7zM-2 7v-9.5q0-4 2-6 2 2 2 6V7zM3.5 7v-7q0-4 2-6 2 2 2 6v7z"/>',
+  },
+  ships: {
+    name: 'Piloto de hangar',
+    how: 'Termina partidas con naves distintas.',
+    levels: [2, 3, 4, 5, 6],
+    icon: '<path d="M0-9l2 5.5L6.5.5v3L2 2 0 4.5-2 2l-4.5 1.5v-3L-2-3.5zM-9 8.5L-6 5l3 3.5zM3 8.5L6 5l3 3.5z"/>',
+  },
+  items: {
+    name: 'Coleccionista',
+    how: 'Desbloquea marcos y fondos. Los gratuitos no cuentan.',
+    levels: [1, 2, 4, 8, 15],
+    icon: '<path d="M-4.5-7h9L8.5-2.5 0 8l-8.5-10.5z"/><path d="M-8.5-2.5h17M-3-2.5L0 8 3-2.5 0-7z" fill="none" stroke="#000" stroke-opacity=".45"/>',
+  },
 };
 
 const star = (points: number, outer: number, inner: number, turn = 0): string => {
@@ -71,8 +113,8 @@ function medalSvg(type: string, level: number): string {
 }
 
 /** `level` 0 = todavía sin medalla: se ve la silueta del primer nivel. */
-export function medalImage(type: string, level: number): string {
+export function medalImage(type: string, level: number, animated = true): string {
   const n = Math.min(level, LEVELS.length);
   const svg = medalSvg(type, n);
-  return `<span class="medal level-${n}"><img src="${svgUrl(svg)}" alt="">${n >= 3 ? shine(svg) : ''}</span>`;
+  return `<span class="medal level-${n}${animated ? '' : ' still'}"><img src="${svgUrl(svg)}" alt="">${animated && n >= 3 ? shine(svg) : ''}</span>`;
 }

@@ -162,10 +162,10 @@
                     <p id="profile-note" role="status"></p>
                 </div>
                 <p id="profile-status" class="hint" role="status"></p>
-                <section id="profile-medals">
-                    <h3>Medallas</h3>
-                    <ul id="medal-list"></ul>
-                </section>
+                <h3>Medallas</h3>
+                <ul id="medal-list" class="medal-tiles"></ul>
+                <p id="medal-empty" class="hint"></p>
+                <button id="medals-btn" class="plain-btn">Ver y elegir medallas</button>
                 <h3 id="looks-title">Personalizar</h3>
                 <div id="look-tabs" class="lb-tabs" role="tablist" aria-labelledby="looks-title">
                     <button id="look-tab-frame" class="lb-tab" role="tab" aria-controls="look-list" data-slot="frame">Marco</button>
@@ -195,6 +195,22 @@
                 <button id="signin-btn" class="plain-btn"></button>
                 <button id="erase-btn" class="plain-btn danger">Borrar datos de Blasto</button>
                 <button id="delete-btn" class="plain-btn danger">Borrar cuenta</button>
+            </div>
+        </div>
+
+        <div id="medals-screen" class="ui page hidden" role="dialog" aria-modal="true" aria-labelledby="medals-title">
+            <header class="page-head">
+                <button id="medals-back" class="icon-btn" aria-label="Volver" data-icon="prev"></button>
+                <h2 id="medals-title">Medallas</h2>
+            </header>
+            <div class="page-body">
+                <p id="medals-note" class="hint" role="status"></p>
+                <section id="medals-shown">
+                    <h3>En tu perfil</h3>
+                    <ol id="medal-slots" class="medal-tiles"></ol>
+                </section>
+                <h3>Todas</h3>
+                <ul id="medals-all"></ul>
             </div>
         </div>
 

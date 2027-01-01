@@ -43,6 +43,7 @@ src/
     welcome.ts            - Welcome sheet: create the account, sign in or play without one
     rewards.ts            - Look and quality of each frame (+ title) and card background; owners live in the API
     avatars.ts            - Avatars, composed from the boss and power-up sheets
+    medals-screen.ts      - Medallas screen: how to earn each one, progress, and the three shown in Perfil
     medals.ts, ranks.ts   - Medal and rank emblem drawings per level (bronze to diamond)
     shine.ts              - Moving light masked by an SVG (legendary frames, medals, ranks)
     customization.ts      - Ajustes screen (sound, shots, background)
@@ -148,7 +149,7 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - `preloadCore()` loads what a run needs during the splash; on failure the splash offers "Reintentar".
 
 ## Screens
-- `Screens` keeps a stack: `hangar` (base), `waves`, `profile`, `welcome`, `name`, `code`, `confirm`, `settings`, `leaderboard`, `pause`, `gameover`. Lower screens are `inert`. Each button has one click handler, registered in `Game.initScreens()`.
+- `Screens` keeps a stack: `hangar` (base), `waves`, `profile`, `medals`, `welcome`, `name`, `code`, `confirm`, `settings`, `leaderboard`, `pause`, `gameover`. Lower screens are `inert`. Each button has one click handler, registered in `Game.initScreens()`.
 - Hangar turntable: 12 baked poses; `Hangar.drawTurntable()` warps and cross-fades the two nearest ones, so every frame is unique. Neighbor ships are decoded ahead and released when a run starts.
 - Sheets are `ImageBitmap`s (decoded off the main thread). Free them with `dropSheets()`; never use `<img>` for them, its first draw blocks the main thread.
 - Hangar: swipe, arrows or keyboard change the ship; `--accent` follows the ship color.
@@ -195,7 +196,8 @@ Default/fallback design: `wing` (`DEFAULT_DESIGN_ID`). Unknown ids (localStorage
 - New item: entry in `src/ui/rewards.ts` or `avatars.ts` (plus `.reward-<id>` / `.card-<id>` in `css/styles.css`) and the same id in the API's `server/catalog.js`. `points` must match on both sides.
 - Quality (1 normal, 2 raro, 3 legendario) is shown only by the border in the picker. Only legendary items are animated; on the leaderboard, card backgrounds move only in the top 3.
 - Locked items can be previewed on the Perfil card. The preview is never saved or sent.
-- Rank (best verified score) and medals come from the API with their limits. New level: entry in `LEVELS` (`medals.ts`), its drawing in `medals.ts` and `ranks.ts`, and its number in the API.
+- Rank (best verified score) and medals come from the API with their limits. New level: entry in `LEVELS` (`medals.ts`), its drawing in `medals.ts` and `ranks.ts`, and its number in the API. `levels` in `MEDALS` is only the fallback without an account.
+- Perfil shows up to three earned medals, chosen and ordered by the player (`account.setShownMedals`); until they choose, the highest ones.
 
 ## Deployment (blasto.pro)
 - Docker: nginx:alpine serving `index.html` + `dist/` + `css/`.
