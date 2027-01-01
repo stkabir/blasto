@@ -48,7 +48,6 @@ import type { GameState, GameInput, Rocket, BossTypeKey } from './core/types.js'
 import { runStats } from './systems/stats.js';
 import { DifficultyDirector } from './systems/difficulty.js';
 import { DEBUG_ENABLED, debugFlags, initDebug, drawDebugOverlay } from './core/debug.js';
-import { initAds, showRewardAd, showBanner, hideBanner, isNative } from './monetization/ads.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -164,14 +163,6 @@ class Game {
 
     this.initSplash();
     this.initLogo();
-
-    initAds();
-
-    if (isNative()) {
-      // El banner de AdMob tapa la parte baja de los menús.
-      document.body.classList.add('has-banner');
-      showBanner();
-    }
 
     initDebug({
       isPlaying: () => this.state === 'playing',
@@ -334,7 +325,7 @@ class Game {
     on('pause-exit', () => this.backToMenu(), 'menu_back');
 
     s.add('gameover', { el: $('game-over-screen'), focus: '.play-btn:not(.hidden)', armMs: 700, back: () => this.backToMenu() });
-    on('revive-btn', () => this.tryReviveWithAd());
+    on('revive-btn', () => this.revive());
     on('go-again', () => this.restart());
     on('go-menu', () => this.backToMenu(), 'menu_back');
     on('go-account', () => {
@@ -486,7 +477,6 @@ class Game {
     this.starSpeedMult = 1.0;
     this.targetStarSpeedMult = 1.0;
     this.currentTier = 0;
-    showBanner();
     this.state = 'start';
     this.updateStartButtons();
     this.hangar.resume();
@@ -584,7 +574,6 @@ class Game {
     this.state = 'playing';
     this.displayScore = this.score;
     this.scoreEl.textContent = formatScore(this.score);
-    hideBanner();
     this.screens.reset();
     this.hangar.release();
     this.hud.classList.remove('hidden');
@@ -904,12 +893,8 @@ class Game {
   }
 
   /** "Continuar" es la acción principal mientras quede; después lo es "Jugar otra vez". */
-  private setReviveButton(available: boolean, loading: boolean = false): void {
-    const btn = $('revive-btn') as HTMLButtonElement;
-    btn.textContent = loading ? 'Cargando anuncio…' : isNative() ? 'Ver anuncio y continuar' : 'Continuar';
-    btn.disabled = loading;
-    btn.classList.toggle('hidden', !available);
-    btn.classList.toggle('long', isNative());
+  private setReviveButton(available: boolean): void {
+    $('revive-btn').classList.toggle('hidden', !available);
     $('go-again').className = available ? 'plain-btn' : 'play-btn';
   }
 
@@ -924,31 +909,16 @@ class Game {
     submitGlobalScoreAsync(this.playerName, this.score, this.customization.playerDesign, this.customization.playerColor, this.run.id);
   }
 
-  tryReviveWithAd(): void {
+  /** Continúa la partida, una sola vez. */
+  revive(): void {
     if (this.state !== 'gameover' || this.revivesUsed > 0) return;
-    if (!isNative()) {
-      this.revivesUsed++;
-      this.revivePlayer();
-      return;
-    }
-
-    this.setReviveButton(true, true);
-    showRewardAd((result) => {
-      // Mientras cargaba el anuncio se pudo elegir otra opción.
-      if (this.state !== 'gameover') return;
-      if (result.rewarded) {
-        this.revivesUsed++;
-        this.revivePlayer();
-      } else {
-        this.setReviveButton(true);
-      }
-    });
+    this.revivesUsed++;
+    this.revivePlayer();
   }
 
   revivePlayer(): void {
     this.director.onRevive();
     if (this.asteroidManager) this.asteroidManager.difficulty = this.director.factor;
-    hideBanner();
     this.hud.classList.remove('hidden');
 
     if (this.player) {

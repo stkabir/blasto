@@ -25,10 +25,8 @@
     --line: rgba(167, 184, 201, 0.28);
     --plate: rgba(16, 24, 34, 0.82);
     --font-ui: 'Tektur', system-ui, sans-serif;
-    /* Alto que tapa el banner de AdMob en los menús. */
-    --banner: 0px;
     --top: calc(env(safe-area-inset-top, 0px) + 12px);
-    --bottom: calc(env(safe-area-inset-bottom, 0px) + var(--banner) + 16px);
+    --bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
 }
 
 * {
@@ -162,10 +160,6 @@ body {
 }
 
 /* ---------- Hangar (inicio) ---------- */
-.has-banner {
-    --banner: 60px;
-}
-
 .icon {
     display: block;
     width: 22px;
@@ -186,7 +180,7 @@ body {
     width: min(100%, 520px);
     margin: 0 auto;
     gap: 10px;
-    padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + var(--banner) + 16px);
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
     text-align: center;
 }
 
@@ -478,10 +472,6 @@ body {
 
 .ui .play-btn {
     width: 100%;
-}
-
-.ui .play-btn.long {
-    font-size: 20px;
 }
 
 .ui button:disabled {

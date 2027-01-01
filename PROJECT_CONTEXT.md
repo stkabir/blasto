@@ -41,8 +41,7 @@ Detalle de números en `BALANCE.md`.
 - **Game over**: puntaje final, Continuar (una vez), clasificación y cambio de nombre.
 
 ## Monetización
-- Solo anuncios en Android: banner en los menús y video con recompensa para continuar.
-- No hay compras dentro de la app.
+- Sin anuncios ni compras dentro de la app.
 - El inicio de sesión con Google está en la rama `feature/google-login` (desactivado).
 
 ## Persistencia (localStorage)

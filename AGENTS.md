@@ -33,8 +33,6 @@ src/
     glow.ts               - Cached additive glow sprites
     audio.ts              - Procedural sound effects
     spatial-grid.ts       - Spatial hash for collisions
-  monetization/
-    ads.ts                - AdMob banner + rewarded ad (native only)
   ui/
     leaderboard.ts        - Local (localStorage) + global (API) leaderboard
     screens.ts            - Screen stack: only the top one takes input; Escape / Android Back close it
@@ -130,11 +128,11 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - Bullet hit: 1. Asteroid destroyed: HP × 3. Boss: +5000. These are multiplied by `1 + wave × 0.05`. Phase/wave complete: +3000 each. New 5-wave block: +10000.
 
 ### Continue & Score Submission
-- One continue per run (native: rewarded ad; web: free). It resumes with the 3-2-1 countdown.
+- One free continue per run. It resumes with the 3-2-1 countdown.
 - Score saved/submitted once per run: on final death, or when leaving the game-over screen (restart, menu, app backgrounded).
 
 ### Monetization
-- Ads only (AdMob banner + rewarded continue). No in-app purchases; all ships, shots and backgrounds are free.
+- No ads and no in-app purchases in the app; all ships, shots and backgrounds are free.
 - Google login lives in branch `feature/google-login` (disabled, not shipped).
 
 ### Debug (`?debug=1`, `src/core/debug.ts`)
@@ -157,7 +155,7 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - Pause: the last frame stays on the canvas and nothing updates. Continuar runs a 3-2-1 countdown; clock-based timers are shifted by the paused time. Leaving saves the run.
 - Game over: tapping outside does nothing and input is ignored for the first 700 ms. The name can be edited while the score has not been submitted.
 - Android Back: `MainActivity` calls `window.blastoBack()`; if it returns false (Hangar) the app goes to the background.
-- Touch targets are at least 48 px. `--banner` reserves room for the AdMob banner.
+- Touch targets are at least 48 px.
 
 ## Customization
 ### Ships

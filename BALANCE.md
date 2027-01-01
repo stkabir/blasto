@@ -129,5 +129,5 @@ Al dividirse, los hijos saltan hacia arriba (−80 a −120 px/s) y se abren a l
 Los puntos de impactos, asteroides y jefes se multiplican por `1 + ola × 0,05`.
 
 ## Continuar y envío del puntaje
-- Se puede continuar **una vez por partida**: en Android viendo un anuncio y en web gratis.
+- Se puede continuar **una vez por partida**, gratis.
 - El puntaje se guarda y se envía **una sola vez**: en la muerte final o al salir de la pantalla de game over (reiniciar, menú o app en segundo plano).
