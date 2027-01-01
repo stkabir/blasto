@@ -1,14 +1,16 @@
 // =====================================================
-// Cuenta del jugador. Se crea sola en la primera partida.
-// El código secreto es la única llave: quien lo tiene entra
-// desde cualquier dispositivo. El #ID público no da acceso.
+// Cuenta del jugador, compartida con los demás juegos.
+// Nombre, #ID y código viven en el servicio de cuentas;
+// récord y recompensas, en la API de Blasto.
+// El código secreto es la única llave. El #ID no da acceso.
 // =====================================================
 
-// ?api=local usa la API del propio equipo. Solo acepta ese valor: una dirección
+// ?api=local usa las API del propio equipo. Solo acepta ese valor: una dirección
 // libre en el enlace permitiría mandar el código secreto a otro servidor.
-export const API_BASE = new URLSearchParams(location.search).get('api') === 'local'
-  ? 'http://localhost:3000'
-  : 'https://api.blasto.pro';
+const LOCAL = new URLSearchParams(location.search).get('api') === 'local';
+export const API_BASE = LOCAL ? 'http://localhost:3000' : 'https://api.blasto.pro';
+const ACCOUNTS_BASE = LOCAL ? 'http://localhost:3001' : 'https://cuentas.staytruemx.com';
+const GAME_ID = 'blasto';
 
 const KEY = 'blasto_account';
 /** La cuenta se cerró aquí (código cambiado o cuenta borrada): no se crea otra sin que lo pidan. */
@@ -20,24 +22,41 @@ export interface OwnedReward {
   number: number | null;
 }
 
-export interface Profile {
+interface Identity {
   tag: string;
   name: string;
+  /** Todos los juegos; `active` si la cuenta ya se usó en ese. */
+  games: { id: string; name: string; active: boolean }[];
+}
+
+/** Lo que pertenece solo a Blasto. */
+interface GameData {
   best: number;
   /** Recompensa que se muestra en la tabla. */
   reward: string | null;
   rewards: OwnedReward[];
 }
 
+export type Profile = Identity & GameData;
+
 interface Account {
   code: string;
   profile: Profile;
+  /** Nombre cambiado aquí que el servicio de cuentas aún no recibe. */
+  renamed?: boolean;
 }
 
 /** `status` 0 = sin conexión. */
 interface Reply<T> {
   status: number;
   data: T | null;
+}
+
+const NO_DATA: GameData = { best: 0, reward: null, rewards: [] };
+
+/** Deja solo lo que aceptan todos los juegos: 12 letras, números, espacios y . _ - */
+export function cleanName(raw: string): string {
+  return [...raw.replace(/[^\p{L}\p{N} ._-]/gu, '').trim()].slice(0, 12).join('').trim();
 }
 
 class AccountStore {
@@ -47,7 +66,7 @@ class AccountStore {
   constructor() {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Account | null;
-      this.account = saved?.code && saved.profile?.tag ? saved : null;
+      this.account = saved?.code && saved.profile?.games ? saved : null;
     } catch {
       this.account = null;
     }
@@ -66,43 +85,70 @@ class AccountStore {
   /** Crea la cuenta si falta. Devuelve false si no se pudo. */
   create(name: string): Promise<boolean> {
     if (this.account) return Promise.resolve(true);
-    this.creating ??= this.request<{ code: string; player: Profile }>('POST', '/players', { name }).then(({ data }) => {
+    this.creating ??= this.accounts<{ code: string; account: Identity }>('POST', '/accounts', { name }).then(({ data }) => {
       this.creating = null;
       // Mientras respondía se pudo entrar con un código: esa cuenta manda.
-      if (data && !this.account) this.save({ code: data.code, profile: data.player });
+      if (data && !this.account) this.save({ code: data.code, profile: { ...data.account, ...NO_DATA } });
       return this.account !== null;
     });
     return this.creating;
   }
 
+  /** Trae los cambios hechos en otros dispositivos y juegos. */
   async refresh(): Promise<void> {
-    this.update(await this.request<{ player: Profile }>('GET', '/me'));
+    if (!this.account) return;
+    if (this.account.renamed) await this.sendName();
+    const { data } = await this.accounts<{ account: Identity }>('GET', '/me');
+    // Con un nombre sin enviar, el del servidor es el viejo.
+    if (!data || this.account?.renamed) return;
+    this.merge(data.account);
+    // Consultar los datos del juego activa la cuenta en él: no se hace si el jugador los borró.
+    if (data.account.games.some((g) => g.id === GAME_ID && g.active)) await this.loadGame();
   }
 
   /** Entra con el código de otra cuenta. Devuelve el status HTTP. */
   async signIn(code: string): Promise<number> {
-    const { status, data } = await this.request<{ player: Profile }>('GET', '/me', undefined, code);
-    if (data) this.save({ code: code.trim().toUpperCase(), profile: data.player });
+    const { status, data } = await this.accounts<{ account: Identity }>('GET', '/me', undefined, code);
+    if (!data) return status;
+    this.save({ code: code.trim().toUpperCase(), profile: { ...data.account, ...NO_DATA } });
+    await this.loadGame();
+    await this.refresh();
     return status;
   }
 
+  async rename(name: string): Promise<void> {
+    if (!this.account || this.account.profile.name === name) return;
+    this.save({ ...this.account, renamed: true, profile: { ...this.account.profile, name } });
+    await this.sendName();
+  }
+
   async renewCode(): Promise<boolean> {
-    const { data } = await this.request<{ code: string }>('POST', '/me/code');
+    const { data } = await this.accounts<{ code: string }>('POST', '/me/code');
     if (!data || !this.account) return false;
     this.save({ ...this.account, code: data.code });
     return true;
   }
 
   async redeem(code: string): Promise<number> {
-    return this.update(await this.request<{ player: Profile }>('POST', '/redeem', { code }));
+    return this.update(await this.game<{ player: GameData }>('POST', '/redeem', { code }));
   }
 
   async showReward(reward: string | null): Promise<number> {
-    return this.update(await this.request<{ player: Profile }>('POST', '/me/reward', { reward }));
+    return this.update(await this.game<{ player: GameData }>('POST', '/me/reward', { reward }));
   }
 
+  /** Borra los datos en línea de Blasto. La cuenta y los demás juegos siguen igual. */
+  async eraseGame(): Promise<boolean> {
+    const { status } = await this.game('DELETE', '/me');
+    if (status !== 200 || !this.account) return false;
+    const games = this.account.profile.games.map((g) => (g.id === GAME_ID ? { ...g, active: false } : g));
+    this.merge({ ...NO_DATA, games });
+    return true;
+  }
+
+  /** Borra la cuenta y sus datos en todos los juegos. */
   async remove(): Promise<boolean> {
-    const { status } = await this.request('DELETE', '/me');
+    const { status } = await this.accounts('DELETE', '/me');
     if (status === 200) this.close();
     return status === 200;
   }
@@ -110,7 +156,7 @@ class AccountStore {
   /** Abre una partida en el servidor, que mide su duración. null = sin conexión o sin cuenta. */
   async startRun(name: string): Promise<string | null> {
     if (this.closed || !(await this.create(name))) return null;
-    return (await this.request<{ runId: string }>('POST', '/runs')).data?.runId ?? null;
+    return (await this.game<{ runId: string }>('POST', '/runs')).data?.runId ?? null;
   }
 
   close(): void {
@@ -119,28 +165,50 @@ class AccountStore {
     localStorage.setItem(CLOSED_KEY, '1');
   }
 
+  private async sendName(): Promise<void> {
+    const name = this.account!.profile.name;
+    const { status } = await this.accounts('PATCH', '/me', { name });
+    if (status === 200 && this.account?.profile.name === name) this.save({ ...this.account, renamed: false });
+  }
+
+  private async loadGame(): Promise<void> {
+    this.update(await this.game<{ player: GameData }>('GET', '/me'));
+  }
+
+  private update({ status, data }: Reply<{ player: GameData }>): number {
+    if (data) this.merge({ best: data.player.best, reward: data.player.reward, rewards: data.player.rewards });
+    return status;
+  }
+
+  private merge(changes: Partial<Profile>): void {
+    if (this.account) this.save({ ...this.account, profile: { ...this.account.profile, ...changes } });
+  }
+
   private save(account: Account): void {
     this.account = account;
     localStorage.setItem(KEY, JSON.stringify(account));
     localStorage.removeItem(CLOSED_KEY);
   }
 
-  private update({ status, data }: Reply<{ player: Profile }>): number {
-    if (data && this.account) this.save({ ...this.account, profile: data.player });
-    return status;
+  private accounts<T>(method: string, path: string, body?: unknown, code?: string): Promise<Reply<T>> {
+    return this.request(ACCOUNTS_BASE, method, path, body, code);
   }
 
-  private async request<T>(method: string, path: string, body?: unknown, code: string | null = this.code): Promise<Reply<T>> {
+  private game<T>(method: string, path: string, body?: unknown): Promise<Reply<T>> {
+    return this.request(API_BASE, method, path, body);
+  }
+
+  private async request<T>(base: string, method: string, path: string, body?: unknown, code: string | null = this.code): Promise<Reply<T>> {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(`${API_BASE}/api${path}`, {
+      const res = await fetch(`${base}/api${path}`, {
         method,
         headers: { 'Content-Type': 'application/json', ...(code && { Authorization: `Bearer ${code}` }) },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });
-      // El código guardado dejó de servir: alguien lo cambió desde otro dispositivo.
+      // El código guardado dejó de servir: alguien lo cambió, o borró la cuenta, desde otro lado.
       if (res.status === 401 && code === this.code) this.close();
       return { status: res.status, data: res.ok ? await res.json() as T : null };
     } catch {

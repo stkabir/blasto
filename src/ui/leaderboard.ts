@@ -65,6 +65,7 @@ export function submitGlobalScoreAsync(name: string, score: number, designId: st
     .then(async (res) => {
       cachedGlobal = null;
       if (!res.ok) return;
+      // Sin `player`, el servidor no pudo comprobar el código.
       const data = await res.json() as { player?: boolean };
       // El código se cambió desde otro dispositivo: el puntaje quedó guardado sin cuenta.
       if (code && data.player === false && account.code === code) account.close();

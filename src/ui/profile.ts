@@ -1,6 +1,6 @@
 // =====================================================
-// Pantalla de perfil: nombre, #ID, marco, canje de códigos
-// y acceso a la cuenta desde otros dispositivos.
+// Pantalla de perfil: nombre, #ID, marco, canje de códigos,
+// juegos de la cuenta y acceso desde otros dispositivos.
 // =====================================================
 import { account } from '../core/account.js';
 import { soundManager } from '../systems/audio.js';
@@ -15,6 +15,7 @@ const OFFLINE = 'Sin conexión con el servidor. Intenta de nuevo.';
 const ERRORS: Record<number, string> = {
   0: OFFLINE,
   401: 'Ese código no existe. Revísalo y vuelve a escribirlo.',
+  503: OFFLINE,
   404: 'Ese código no es válido o ya se usó.',
   409: 'Ya tienes esta recompensa. Tu código sigue sin usar.',
   429: 'Demasiados intentos. Espera 15 minutos.',
@@ -23,8 +24,10 @@ const ERRORS: Record<number, string> = {
 export interface ProfileHost {
   ship: () => { design: string; color: string };
   name: () => string;
-  /** La cuenta cambió (otro dispositivo, otro jugador): trae su nombre y su récord. */
-  onSignIn: (name: string, best: number) => void;
+  /** Hay datos nuevos de la cuenta: su nombre y su récord. */
+  onSync: () => void;
+  /** Se borraron los datos de Blasto: falta el progreso de este dispositivo. */
+  onErase: () => void;
 }
 
 interface CodeForm {
@@ -61,10 +64,10 @@ export class ProfileScreen {
       title: 'Entrar con mi código',
       hint: account.profile
         ? `Este dispositivo dejará la cuenta #${account.profile.tag}. Guarda antes su código secreto o no podrás volver a entrar.`
-        : 'Lo encuentras en tu otro dispositivo, en Perfil.',
+        : 'Lo encuentras en Perfil, en tu otro dispositivo o en cualquiera de nuestros juegos.',
       submit: async (code) => {
         const status = await account.signIn(code);
-        if (status === 200) host.onSignIn(account.profile!.name, account.profile!.best);
+        if (status === 200) host.onSync();
         return status;
       },
       done: 'Listo, ya estás en tu cuenta.',
@@ -76,7 +79,7 @@ export class ProfileScreen {
     on('secret-copy', () => void this.copyCode());
     on('secret-renew', () => this.ask(
       'Cambiar código secreto',
-      'El código actual dejará de servir y se cerrará tu cuenta en los demás dispositivos.',
+      'El código actual dejará de servir y se cerrará tu cuenta en los demás dispositivos y juegos.',
       'Cambiar',
       async () => {
         const ok = await account.renewCode();
@@ -84,10 +87,20 @@ export class ProfileScreen {
         this.render(ok ? 'Código nuevo. Guárdalo.' : OFFLINE);
       },
     ));
+    on('erase-btn', () => this.ask(
+      'Borrar datos de Blasto',
+      'Se borran tus puntajes globales, tus recompensas y el progreso de este dispositivo. Los códigos ya canjeados no se recuperan. Tu cuenta y los demás juegos siguen igual. No se puede deshacer.',
+      'Borrar datos',
+      async () => {
+        const ok = await account.eraseGame();
+        if (ok) host.onErase();
+        this.render(ok ? 'Datos de Blasto borrados.' : OFFLINE);
+      },
+    ));
     on('delete-btn', () => this.ask(
       'Borrar cuenta',
-      'Se borran tu #ID, tus recompensas y tus puntajes de la clasificación global. No se puede deshacer.',
-      'Borrar',
+      `Se borran tu #ID y tus datos en línea de todos los juegos: ${account.profile?.games.filter((g) => g.active).map((g) => g.name).join(', ') || 'ninguno todavía'}. No se puede deshacer.`,
+      'Borrar cuenta',
       async () => this.render(await account.remove() ? 'Cuenta borrada.' : OFFLINE),
     ));
     bindRadioKeys($('reward-list'));
@@ -97,7 +110,7 @@ export class ProfileScreen {
     this.codeVisible = false;
     this.render();
     this.screens.open('profile');
-    if (account.profile) void account.refresh().then(() => this.render());
+    if (account.profile) void account.refresh().then(() => { this.host.onSync(); this.render(); });
   }
 
   render(status: string = ''): void {
@@ -116,6 +129,10 @@ export class ProfileScreen {
       : 'Tu cuenta se crea sola al jugar la primera partida.');
     $('profile-access').classList.toggle('hidden', !p);
     $('delete-btn').classList.toggle('hidden', !p);
+    $('erase-btn').classList.toggle('hidden', !p);
+    $('profile-games').classList.toggle('hidden', !p);
+    $('game-list').innerHTML = (p?.games ?? [])
+      .map((g) => `<li class="${g.active ? 'on' : ''}">${g.name}<span>${g.active ? 'Activa' : 'Sin usar'}</span></li>`).join('');
     $('create-btn').classList.toggle('hidden', !account.closed);
     $('signin-btn').textContent = p ? 'Entrar a otra cuenta' : 'Entrar con mi código';
     $('secret-code').textContent = this.codeVisible ? account.code : MASK;

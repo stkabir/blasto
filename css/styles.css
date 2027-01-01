@@ -1129,6 +1129,35 @@ body {
     -webkit-user-select: text;
 }
 
+#game-list {
+    list-style: none;
+}
+
+#game-list li {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px;
+    margin-bottom: 4px;
+    background: var(--plate);
+    border-radius: 4px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink-2);
+}
+
+#game-list span {
+    font-size: 14px;
+    font-weight: 500;
+}
+
+#game-list .on {
+    color: var(--text);
+}
+
+#game-list .on span {
+    color: var(--accent);
+}
+
 .ui .danger,
 .hint.error {
     color: #ff8f9f;

@@ -179,10 +179,12 @@ Default/fallback design: `wing` (`DEFAULT_DESIGN_ID`). Unknown ids (localStorage
 ## Leaderboards
 - Local: `blasto_leaderboard`, top 5 by score.
 - Global: `https://api.blasto.pro` — `GET /api/get-leaderboard?limit=100`, `POST /api/submit-score`. 4 s timeout, 60 s cache. At most 5 scores per player.
-- API code: `C:\laragon\www\api-blasto`. `?api=local` points the game at `http://localhost:3000`.
+- API code: `C:\laragon\www\api-blasto`. `?api=local` points the game at `http://localhost:3000`, and accounts at `http://localhost:3001`.
 
 ## Accounts and Rewards
+- Accounts are shared with the other games and live in `C:\laragon\www\juegos\cuentas-api` (`https://cuentas.staytruemx.com`): name, `#TAG` and secret code. Scores and rewards stay in the Blasto API. Any game can create the account.
 - The account is created when the first run starts. Public `#TAG` (4 chars) identifies it; the secret code (`XXXX-XXXX-XXXX`) is the only key and opens it on other devices. Changing the code signs out the others.
+- "Borrar datos de Blasto" (`eraseGame`) erases this game only; "Borrar cuenta" (`remove`) erases every game. Calling the Blasto API marks the account as active here, so `refresh()` skips it when it is not active.
 - `account.startRun()` opens a run on the server, which checks the score against the elapsed time. Offline runs submit without `runId` and stay unverified. The `runId` is kept in `blasto_savedGame`.
 - New reward: entry in `src/ui/rewards.ts` + `.reward-<id>` color in `css/styles.css`; grant it from the API (`player_rewards`).
 

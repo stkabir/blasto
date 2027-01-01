@@ -37,7 +37,7 @@ import { saveLocalScore, renderLocalLeaderboard, renderGlobalLeaderboard, render
 import { selectDesign, selectColor, SettingsLists, type CustomizationState } from './ui/customization.js';
 import { Screens } from './ui/screens.js';
 import { ProfileScreen } from './ui/profile.js';
-import { account } from './core/account.js';
+import { account, cleanName } from './core/account.js';
 import { drawRocket, drawFreezeVignette } from './entities/powerup-render.js';
 import { getWordmarkSVG, getSplashLogoSVG } from './ui/logo.js';
 import { Hangar } from './ui/hangar.js';
@@ -116,7 +116,7 @@ class Game {
     this.recordEl = $('hud-record');
     this.nameInput = $('gameover-name-input') as HTMLInputElement;
 
-    this.playerName = localStorage.getItem('blasto_playerName') || 'Jugador 1';
+    this.playerName = cleanName(localStorage.getItem('blasto_playerName') ?? '') || 'Jugador 1';
     $('start-name-display').textContent = this.playerName;
 
     // Diseños eliminados (triangle, phoenix, …) caen al diseño por defecto.
@@ -263,15 +263,10 @@ class Game {
     this.profile = new ProfileScreen(s, {
       ship: () => ({ design: this.customization.playerDesign, color: this.customization.playerColor }),
       name: () => this.playerName,
-      onSignIn: (name, best) => {
-        this.setName(name);
-        if (best > this.high) {
-          this.high = best;
-          localStorage.setItem('blasto_high', String(best));
-        }
-        this.updateStartButtons();
-      },
+      onSync: () => this.syncAccount(),
+      onErase: () => this.eraseProgress(),
     });
+    void account.refresh().then(() => this.syncAccount());
     on('profile-btn', () => this.profile.open());
 
     s.addSheet('name', 'name-sheet', 'input');
@@ -358,11 +353,33 @@ class Game {
   }
 
   private setName(raw: string): void {
-    const name = raw.trim();
+    const name = cleanName(raw);
     if (!name) return;
     this.playerName = name;
     localStorage.setItem('blasto_playerName', name);
     $('start-name-display').textContent = name;
+    void account.rename(name);
+  }
+
+  /** Aplica el nombre y el récord de la cuenta, que pudieron cambiar en otro dispositivo o juego. */
+  private syncAccount(): void {
+    const p = account.profile;
+    if (!p) return;
+    this.setName(p.name);
+    if (p.best > this.high) {
+      this.high = p.best;
+      localStorage.setItem('blasto_high', String(p.best));
+    }
+    if (this.state === 'start') this.updateStartButtons();
+  }
+
+  /** Empieza de cero en este dispositivo. Se conservan la nave, los colores y los ajustes. */
+  private eraseProgress(): void {
+    for (const key of ['high', 'leaderboard', 'bestWave', 'startWave', 'skill', 'playtest']) localStorage.removeItem(`blasto_${key}`);
+    localStorage.removeItem(SAVE_KEY);
+    this.high = 0;
+    this.score = 0;
+    this.updateStartButtons();
   }
 
   private me(): Me {
