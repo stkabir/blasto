@@ -73,7 +73,7 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - JDK 21 + Android SDK (`android/local.properties`).
 - Release signing: `android/app/blasto-release.jks` + `android/app/release-signing.properties` (never commit).
 - Build: `pnpm run build` → `pnpm exec cap sync android` → `cd android && .\gradlew assembleRelease` (APK) / `bundleRelease` (AAB).
-- Full procedure in `RELEASE.md`. Current: versionName 2.1.0, versionCode 17.
+- Full procedure in `RELEASE.md`. Current: versionName 2.1.0, versionCode 16.
 
 ## Game Balance (details in `BALANCE.md`)
 
