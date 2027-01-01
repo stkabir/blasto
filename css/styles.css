@@ -708,6 +708,14 @@ body {
     font-size: 15px;
 }
 
+#go-board .ship-frame {
+    --size: 34px;
+}
+
+#go-board small {
+    display: none;
+}
+
 @keyframes fade-in {
     from { opacity: 0; }
 }
@@ -966,17 +974,76 @@ body {
     font-weight: 800;
 }
 
-.lb-ship,
-.lb-ship img {
-    display: block;
-    width: 34px;
-    height: 34px;
+/* Nave con el marco de la recompensa. El tamaño lo da --size. */
+.ship-frame {
+    --size: 44px;
+    position: relative;
+    display: grid;
+    place-items: center;
     flex: none;
+    width: var(--size);
+    height: var(--size);
+}
+
+.ship-frame svg {
+    position: absolute;
+    inset: 0;
+    fill: none;
+    stroke: var(--reward);
+    stroke-width: 2;
+}
+
+.ship-frame .plate {
+    fill: color-mix(in srgb, var(--reward) 22%, transparent);
+    stroke: none;
+}
+
+.ship-frame .solid {
+    fill: var(--reward);
+    stroke: none;
+}
+
+.ship-frame img {
+    position: relative;
+    display: block;
+    width: 78%;
+    height: 78%;
+}
+
+/* Un color por recompensa (src/ui/rewards.ts). */
+.reward-founder {
+    --reward: #c4a1ff;
+}
+
+.lb-row[class*='reward-'] {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--reward) 30%, transparent), transparent 75%), var(--plate);
+}
+
+.lb-row[class*='reward-'] .lb-name,
+.lb-row[class*='reward-'] small,
+#profile-reward {
+    color: var(--reward);
+}
+
+.lb-who {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.lb-who small {
+    overflow: hidden;
+    font-size: 12px;
+    font-weight: 500;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink-2);
 }
 
 .lb-name {
-    flex: 1;
-    min-width: 0;
     overflow: hidden;
     text-align: left;
     text-overflow: ellipsis;
@@ -993,6 +1060,78 @@ body {
     line-height: 1.4;
     text-align: center;
     color: var(--ink-2);
+}
+
+/* ---------- Perfil ---------- */
+.profile-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px;
+    background: var(--plate);
+    border-radius: 4px;
+}
+
+.profile-card .ship-frame {
+    --size: 76px;
+}
+
+.profile-who {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 15px;
+}
+
+.profile-who b {
+    overflow: hidden;
+    font-size: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#profile-tag {
+    color: var(--ink-2);
+}
+
+#profile-screen .hint {
+    max-width: none;
+}
+
+#profile-status {
+    margin: 12px 0;
+}
+
+#profile-rewards {
+    margin-bottom: 12px;
+}
+
+#reward-list .ship-frame {
+    --size: 60px;
+}
+
+#profile-screen .plain-btn {
+    margin-top: 8px;
+}
+
+#secret-code {
+    display: block;
+    margin-top: 12px;
+    padding: 14px;
+    background: #0b1017;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    font: 600 20px 'JetBrains Mono', monospace;
+    text-align: center;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+.ui .danger,
+.hint.error {
+    color: #ff8f9f;
 }
 
 /* Teléfono acostado: nave a la izquierda, controles a la derecha. */

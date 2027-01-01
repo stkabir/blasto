@@ -1,13 +1,15 @@
-import type { LeaderboardEntry } from '../core/types.js';
-import { getDesignPreview } from '../entities/player-render.js';
+import type { LeaderboardEntry, RewardRef } from '../core/types.js';
+import { account, API_BASE } from '../core/account.js';
 import { formatScore } from '../core/constants.js';
+import { framedShip, rewardClass, rewardTitle } from './rewards.js';
 
-const API_BASE = 'https://api.blasto.pro';
 const LEADERBOARD_TIMEOUT_MS = 4000;
 let cachedGlobal: { entries: LeaderboardEntry[]; at: number } | null = null;
 const CACHE_TTL_MS = 60_000;
 
 export const LOCAL_TOP_LIMIT = 5;
+/** Puntajes por jugador en la tabla global; la API aplica el mismo límite. */
+const GLOBAL_PER_PLAYER = 5;
 
 export function getLocalLeaderboard(): LeaderboardEntry[] {
   try {
@@ -50,17 +52,25 @@ export async function fetchGlobalLeaderboard(force: boolean = false): Promise<Le
   }
 }
 
-export function submitGlobalScoreAsync(name: string, score: number, designId: string, color: string): void {
+export function submitGlobalScoreAsync(name: string, score: number, designId: string, color: string, runId: string | null): void {
   const { signal, cancel } = withTimeout(LEADERBOARD_TIMEOUT_MS);
+  const code = account.code;
   fetch(`${API_BASE}/api/submit-score`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, score, designId, color }),
+    headers: { 'Content-Type': 'application/json', ...(code && { Authorization: `Bearer ${code}` }) },
+    body: JSON.stringify({ name, score, designId, color, runId }),
     signal,
     keepalive: true,
   })
-    .then(() => cancel())
-    .catch(() => cancel());
+    .then(async (res) => {
+      cachedGlobal = null;
+      if (!res.ok) return;
+      const data = await res.json() as { player?: boolean };
+      // El código se cambió desde otro dispositivo: el puntaje quedó guardado sin cuenta.
+      if (code && data.player === false && account.code === code) account.close();
+    })
+    .catch(() => undefined)
+    .finally(cancel);
 }
 
 function escapeHtml(str: string): string {
@@ -76,9 +86,15 @@ export interface Me {
   best: number;
   designId: string;
   color: string;
+  tag?: string;
+  reward?: RewardRef;
 }
 
-const isMine = (e: LeaderboardEntry, me: Me) => e.isMe === true || (e.name === me.name && (e.score === me.score || e.score === me.best));
+const isMine = (e: LeaderboardEntry, me: Me) => e.isMe === true
+  || (e.tag ? e.tag === me.tag : e.name === me.name && (e.score === me.score || e.score === me.best));
+
+const isCurrentRun = (e: LeaderboardEntry, me: Me) => e.isMe === true
+  || (e.score === me.score && (e.tag ? e.tag === me.tag : e.name === me.name));
 
 function message(container: HTMLElement, text: string): void {
   container.innerHTML = `<p class="lb-empty">${text}</p>`;
@@ -92,11 +108,12 @@ function renderRows(container: HTMLElement, entries: LeaderboardEntry[], me: Me,
   }
   container.innerHTML = entries.map((entry, i) => {
     const rank = from + i + 1;
-    const cls = `lb-row${rank <= 3 ? ` rank-${rank}` : ''}${isMine(entry, me) ? ' current' : ''}`;
+    const cls = `lb-row${rank <= 3 ? ` rank-${rank}` : ''}${isMine(entry, me) ? ' current' : ''} ${rewardClass(entry.reward)}`;
+    const details = [rewardTitle(entry.reward), entry.tag ? `#${entry.tag}` : ''].filter(Boolean).join(' · ');
     return `<div class="${cls}">
       <span class="lb-rank">${rank}</span>
-      <span class="lb-ship">${getDesignPreview(entry.designId ?? '', entry.color || '#22d3ee')}</span>
-      <span class="lb-name">${escapeHtml(entry.name)}</span>
+      ${framedShip(entry.designId ?? '', entry.color || '#22d3ee', entry.reward)}
+      <span class="lb-who"><span class="lb-name">${escapeHtml(entry.name)}</span>${details ? `<small>${escapeHtml(details)}</small>` : ''}</span>
       <span class="lb-score">${formatScore(entry.score)}</span>
     </div>`;
   }).join('');
@@ -113,7 +130,7 @@ export async function renderGlobalLeaderboard(container: HTMLElement, me: Me): P
     message(container, 'No hay conexión con la clasificación global. Intenta más tarde.');
     return;
   }
-  renderRows(container, withCurrentEntry(data, me), me);
+  renderRows(container, withCurrentEntry(data, me, GLOBAL_PER_PLAYER), me);
 }
 
 /** Tres renglones de la tabla global: el del jugador y sus vecinos. */
@@ -125,15 +142,25 @@ export async function renderNearbyGlobal(container: HTMLElement, me: Me): Promis
     return;
   }
   const list = withCurrentEntry(data, me);
-  const i = list.findIndex((e) => e.isMe || (e.name === me.name && e.score === me.score));
+  const i = list.findIndex((e) => isCurrentRun(e, me));
   const from = Math.max(0, Math.min(list.length - 3, (i < 0 ? list.length : i) - 1));
   renderRows(container, list.slice(from, from + 3), me, from);
 }
 
-function withCurrentEntry(entries: LeaderboardEntry[], me: Me): LeaderboardEntry[] {
+/** Agrega la partida actual si la API aún no la trae. Con `limit`, respeta el máximo por jugador. */
+function withCurrentEntry(entries: LeaderboardEntry[], me: Me, limit: number = Infinity): LeaderboardEntry[] {
   const data = entries.slice();
-  if (me.score > 0 && !data.some((e) => e.name === me.name && e.score === me.score)) {
-    data.push({ name: me.name, score: me.score, designId: me.designId, color: me.color, date: Date.now(), isMe: true });
+  if (me.score > 0 && !data.some((e) => isCurrentRun(e, me))) {
+    const mine = data.filter((e) => (me.tag ? e.tag === me.tag : !e.tag && e.name === me.name));
+    if (mine.length >= limit) {
+      const lowest = mine[mine.length - 1];
+      if (lowest.score >= me.score) return data;
+      data.splice(data.indexOf(lowest), 1);
+    }
+    data.push({
+      name: me.name, score: me.score, designId: me.designId, color: me.color, date: Date.now(), isMe: true,
+      tag: me.tag, reward: me.reward,
+    });
     data.sort((a, b) => b.score - a.score);
     if (data.length > 100) data.pop();
   }

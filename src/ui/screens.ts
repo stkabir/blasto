@@ -32,6 +32,14 @@ export class Screens {
     this.defs.set(name, def);
   }
 
+  /** Hoja que también se cierra al tocar fuera. */
+  addSheet(name: string, id: string, focus: string): void {
+    const el = document.getElementById(id)!;
+    const back = () => this.close(name);
+    this.add(name, { el, focus, back });
+    el.addEventListener('click', (e) => { if (e.target === el) back(); });
+  }
+
   get top(): string | null {
     return this.stack[this.stack.length - 1]?.name ?? null;
   }

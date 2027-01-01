@@ -151,6 +151,12 @@ export interface Announcement {
   alpha: number;
 }
 
+/** Recompensa mostrada junto a un jugador; su aspecto está en ui/rewards.ts. */
+export interface RewardRef {
+  id: string;
+  number?: number | null;
+}
+
 export interface LeaderboardEntry {
   name: string;
   score: number;
@@ -158,6 +164,9 @@ export interface LeaderboardEntry {
   color?: string;
   date?: number;
   isMe?: boolean;
+  /** #ID público; falta en los puntajes sin cuenta. */
+  tag?: string;
+  reward?: RewardRef;
 }
 
 export interface BossBullet {

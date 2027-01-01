@@ -15,6 +15,7 @@ src/
     debug.ts              - ?debug=1 overlay, debug keys, playtest log button
     performance.ts        - Frame profiler + quality tiers (high/medium/low)
     quality.ts            - Current quality settings accessor
+    account.ts            - Player account (secret code, #tag, rewards, runs). API_BASE
     screen.ts             - Screen size in CSS px, canvas fitted to device pixel ratio
   entities/
     player.ts             - Player ship state, movement, shooting, bullet pool
@@ -38,6 +39,8 @@ src/
     leaderboard.ts        - Local (localStorage) + global (API) leaderboard
     screens.ts            - Screen stack: only the top one takes input; Escape / Android Back close it
     hangar.ts             - Start screen: ship turntable, swipe, color picker
+    profile.ts            - Perfil screen: name, frame, redeem codes, secret code, delete account
+    rewards.ts            - Look of each reward (frame + title); owners live in the API
     customization.ts      - Ajustes screen (sound, shots, background)
     icons.ts              - Inline SVG icons (`data-icon`)
     logo.ts               - Logo SVGs
@@ -141,7 +144,7 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - `preloadCore()` loads what a run needs during the splash; on failure the splash offers "Reintentar".
 
 ## Screens
-- `Screens` keeps a stack: `hangar` (base), `waves`, `name`, `settings`, `leaderboard`, `pause`, `gameover`. Lower screens are `inert`. Each button has one click handler, registered in `Game.initScreens()`.
+- `Screens` keeps a stack: `hangar` (base), `waves`, `profile`, `name`, `code`, `confirm`, `settings`, `leaderboard`, `pause`, `gameover`. Lower screens are `inert`. Each button has one click handler, registered in `Game.initScreens()`.
 - Hangar turntable: 12 baked poses; `Hangar.drawTurntable()` warps and cross-fades the two nearest ones, so every frame is unique. Neighbor ships are decoded ahead and released when a run starts.
 - Sheets are `ImageBitmap`s (decoded off the main thread). Free them with `dropSheets()`; never use `<img>` for them, its first draw blocks the main thread.
 - Hangar: swipe, arrows or keyboard change the ship; `--accent` follows the ship color.
@@ -171,10 +174,17 @@ Default/fallback design: `wing` (`DEFAULT_DESIGN_ID`). Unknown ids (localStorage
 - `blasto_playerName`, `blasto_high`, `blasto_leaderboard`
 - `blasto_playerDesign`, `blasto_playerColor`, `blasto_bulletStyle`, `blasto_background`
 - `blasto_bestWave`, `blasto_startWave`, `blasto_skill`, `blasto_savedGame`, `blasto_playtest`
+- `blasto_account` (secret code + profile), `blasto_accountClosed` (signed out or deleted: do not create another one)
 
 ## Leaderboards
 - Local: `blasto_leaderboard`, top 5 by score.
-- Global: `https://api.blasto.pro` — `GET /api/get-leaderboard?limit=100`, `POST /api/submit-score`. 4 s timeout, 60 s cache.
+- Global: `https://api.blasto.pro` — `GET /api/get-leaderboard?limit=100`, `POST /api/submit-score`. 4 s timeout, 60 s cache. At most 5 scores per player.
+- API code: `C:\laragon\www\api-blasto`. `?api=local` points the game at `http://localhost:3000`.
+
+## Accounts and Rewards
+- The account is created when the first run starts. Public `#TAG` (4 chars) identifies it; the secret code (`XXXX-XXXX-XXXX`) is the only key and opens it on other devices. Changing the code signs out the others.
+- `account.startRun()` opens a run on the server, which checks the score against the elapsed time. Offline runs submit without `runId` and stay unverified. The `runId` is kept in `blasto_savedGame`.
+- New reward: entry in `src/ui/rewards.ts` + `.reward-<id>` color in `css/styles.css`; grant it from the API (`player_rewards`).
 
 ## Deployment (blasto.pro)
 - Docker: nginx:alpine serving `index.html` + `dist/` + `css/`.

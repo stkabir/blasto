@@ -94,8 +94,8 @@
         <div id="countdown" class="hidden" role="status"></div>
         <div id="start-screen" class="ui hangar hidden">
             <div class="hangar-top">
-                <button id="change-name-btn" class="name-chip" aria-label="Cambiar nombre">
-                    <span id="start-name-display">Jugador 1</span><span data-icon="edit"></span>
+                <button id="profile-btn" class="name-chip" aria-label="Perfil">
+                    <span data-icon="user"></span><span id="start-name-display">Jugador 1</span>
                 </button>
                 <button id="leaderboard-btn" class="icon-btn" aria-label="Clasificación" data-icon="trophy"></button>
                 <button id="settings-btn" class="icon-btn" aria-label="Ajustes" data-icon="settings"></button>
@@ -141,6 +141,68 @@
                     <button type="submit" class="plain-btn strong">Guardar</button>
                 </div>
             </form>
+        </div>
+
+        <div id="profile-screen" class="ui page hidden" role="dialog" aria-modal="true" aria-labelledby="profile-title">
+            <header class="page-head">
+                <button id="profile-back" class="icon-btn" aria-label="Volver" data-icon="prev"></button>
+                <h2 id="profile-title">Perfil</h2>
+            </header>
+            <div class="page-body">
+                <div class="profile-card">
+                    <div id="profile-ship"></div>
+                    <div class="profile-who">
+                        <b id="profile-name"></b>
+                        <span id="profile-tag"></span>
+                        <span id="profile-reward"></span>
+                    </div>
+                    <button id="profile-rename" class="icon-btn" aria-label="Cambiar nombre" data-icon="edit"></button>
+                </div>
+                <p id="profile-status" class="hint" role="status"></p>
+                <section id="profile-rewards">
+                    <h3 id="rewards-title">Marco</h3>
+                    <div id="reward-list" class="pick-grid" role="radiogroup" aria-labelledby="rewards-title"></div>
+                </section>
+                <button id="redeem-btn" class="plain-btn strong">Canjear código</button>
+                <section id="profile-access">
+                    <h3>Jugar en otro dispositivo</h3>
+                    <p class="hint">Entra allá con este código secreto. Guárdalo: es la única forma de recuperar tu cuenta. No lo compartas, porque quien lo tenga puede entrar.</p>
+                    <code id="secret-code"></code>
+                    <div class="btn-pair">
+                        <button id="secret-show" class="plain-btn">Ver</button>
+                        <button id="secret-copy" class="plain-btn">Copiar</button>
+                    </div>
+                    <button id="secret-renew" class="plain-btn">Cambiar código secreto</button>
+                </section>
+                <h3>Cuenta</h3>
+                <button id="create-btn" class="plain-btn">Crear cuenta nueva</button>
+                <button id="signin-btn" class="plain-btn"></button>
+                <button id="delete-btn" class="plain-btn danger">Borrar cuenta</button>
+            </div>
+        </div>
+
+        <div id="code-sheet" class="ui sheet-overlay at-top hidden" role="dialog" aria-modal="true" aria-labelledby="code-title">
+            <form id="code-form" class="sheet">
+                <h2 id="code-title"></h2>
+                <p id="code-hint" class="hint"></p>
+                <input type="text" id="code-input" class="name-field" aria-labelledby="code-title" aria-describedby="code-error" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+                <p id="code-error" class="hint error" role="alert"></p>
+                <div class="btn-pair">
+                    <button type="button" id="code-cancel" class="plain-btn">Cancelar</button>
+                    <button type="submit" id="code-send" class="plain-btn strong">Aceptar</button>
+                </div>
+            </form>
+        </div>
+
+        <div id="confirm-sheet" class="ui sheet-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+            <div class="sheet">
+                <h2 id="confirm-title"></h2>
+                <p id="confirm-text" class="hint"></p>
+                <div class="btn-pair">
+                    <button id="confirm-no" class="plain-btn">Cancelar</button>
+                    <button id="confirm-yes" class="plain-btn danger"></button>
+                </div>
+            </div>
         </div>
 
         <div id="pause-screen" class="ui panel-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">

@@ -36,6 +36,8 @@ import { checkAllCollisions, updateRockets, applyPowerUp } from './systems/colli
 import { saveLocalScore, renderLocalLeaderboard, renderGlobalLeaderboard, renderNearbyGlobal, submitGlobalScoreAsync, type Me } from './ui/leaderboard.js';
 import { selectDesign, selectColor, SettingsLists, type CustomizationState } from './ui/customization.js';
 import { Screens } from './ui/screens.js';
+import { ProfileScreen } from './ui/profile.js';
+import { account } from './core/account.js';
 import { drawRocket, drawFreezeVignette } from './entities/powerup-render.js';
 import { getWordmarkSVG, getSplashLogoSVG } from './ui/logo.js';
 import { Hangar } from './ui/hangar.js';
@@ -63,6 +65,7 @@ class Game {
   nameInput: HTMLInputElement;
   screens: Screens;
   settings: SettingsLists;
+  profile!: ProfileScreen;
 
   playerName: string;
   keys: GameInput;
@@ -253,25 +256,34 @@ class Game {
     on('start-btn', () => this.startGame());
     on('resume-btn', () => this.resumeGame());
 
-    const sheet = (name: string, id: string, focus: string) => {
-      const el = $(id);
-      const back = () => s.close(name);
-      s.add(name, { el, focus, back });
-      el.addEventListener('click', (e) => { if (e.target === el) back(); });
-    };
-    sheet('waves', 'wave-sheet', '.wave-chip.selected');
+    s.addSheet('waves', 'wave-sheet', '.wave-chip.selected');
     on('start-wave-btn', () => { this.renderStartWaveChips(); s.open('waves'); });
     on('wave-sheet-close', () => s.back());
 
-    sheet('name', 'name-sheet', 'input');
+    this.profile = new ProfileScreen(s, {
+      ship: () => ({ design: this.customization.playerDesign, color: this.customization.playerColor }),
+      name: () => this.playerName,
+      onSignIn: (name, best) => {
+        this.setName(name);
+        if (best > this.high) {
+          this.high = best;
+          localStorage.setItem('blasto_high', String(best));
+        }
+        this.updateStartButtons();
+      },
+    });
+    on('profile-btn', () => this.profile.open());
+
+    s.addSheet('name', 'name-sheet', 'input');
     const field = $('name-input') as HTMLInputElement;
-    on('change-name-btn', () => { field.value = this.playerName; s.open('name'); field.select(); });
+    on('profile-rename', () => { field.value = this.playerName; s.open('name'); field.select(); });
     on('name-cancel', () => s.back(), 'menu_back');
     $('name-form').addEventListener('submit', (e) => {
       e.preventDefault();
       soundManager.play('menu_click');
       this.setName(field.value);
       s.close('name');
+      this.profile.render();
     });
 
     s.add('settings', { el: $('settings-screen'), cover: true, focus: '#settings-back', back: () => s.close('settings') });
@@ -357,7 +369,17 @@ class Game {
     return {
       name: this.playerName, score: this.score, best: this.high,
       designId: this.customization.playerDesign, color: this.customization.playerColor,
+      tag: account.profile?.tag, reward: account.shownReward,
     };
+  }
+
+  /** Partida abierta en el servidor, que comprueba el puntaje con su duración. Sin conexión, `id` queda en null. */
+  private run: { id: string | null } = { id: null };
+
+  private openRun(): void {
+    const run: { id: string | null } = { id: null };
+    this.run = run;
+    void account.startRun(this.playerName).then((id) => { run.id = id; });
   }
 
   // ---------------- Pausa ----------------
@@ -445,6 +467,7 @@ class Game {
       wave: this.asteroidManager.currentWave,
       killsSinceLastSpawn: this.powerUpManager.killsSinceLastSpawn,
       storedPowerUp: this.powerUpManager.stored?.id ?? null,
+      runId: this.run.id,
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(save));
   }
@@ -670,12 +693,14 @@ class Game {
 
   resumeGame(): void {
     this.setupRun();
+    this.run = { id: null };
     const am = this.asteroidManager!;
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (raw) {
         const save = JSON.parse(raw);
         this.score = save.score;
+        this.run = { id: save.runId ?? null };
         am.jumpToWave(save.wave);
         runStats.startRun(save.wave);
         this.powerUpManager!.killsSinceLastSpawn = save.killsSinceLastSpawn ?? 0;
@@ -697,6 +722,7 @@ class Game {
     const startWave = this.getStartWave();
     this.currentTier = Math.min(4, Math.floor((startWave - 1) / 5));
     this.setupRun();
+    this.openRun();
     runStats.startRun(startWave);
     if (startWave > 1) {
       // Saltar olas: puntaje desde 0 (sin los bonos de las olas saltadas) y triple disparo de arranque.
@@ -853,7 +879,7 @@ class Game {
     this.director.persist();
     if (this.score <= 0) return;
     saveLocalScore(this.playerName, this.score, this.customization.playerDesign, this.customization.playerColor);
-    submitGlobalScoreAsync(this.playerName, this.score, this.customization.playerDesign, this.customization.playerColor);
+    submitGlobalScoreAsync(this.playerName, this.score, this.customization.playerDesign, this.customization.playerColor, this.run.id);
   }
 
   tryReviveWithAd(): void {
