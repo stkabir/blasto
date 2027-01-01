@@ -62,10 +62,11 @@ export const FRAMES: Record<string, FrameLook> = {
       + '<path class="thin" d="M39.5 20v13L24 42 8.5 33V20"/>'
       + '<path class="solid" d="M24-3l2.2 4.7 5.1.6-3.8 3.5 1 5.1L24 8.4l-4.5 2.5 1-5.1-3.8-3.5 5.1-.6z"/>',
   },
+  // Para los primeros 50 jugadores. Al jugador solo se le dice que es de un evento.
   pioneer: {
     name: 'Pionero',
     quality: 2,
-    event: 'Evento: primeros 50 jugadores en crear su cuenta',
+    event: EVENT,
     frame: '<circle class="plate" cx="24" cy="24" r="20"/>'
       + '<path d="M30 4.9A20 20 0 0 1 43.1 18M43.1 30A20 20 0 0 1 30 43.1M18 43.1A20 20 0 0 1 4.9 30M4.9 18A20 20 0 0 1 18 4.9"/>'
       + '<path class="thin" d="M35.7 12.3l4-4M35.7 35.7l4 4M12.3 35.7l-4 4M12.3 12.3l-4-4"/>'

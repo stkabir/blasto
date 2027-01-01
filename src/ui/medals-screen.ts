@@ -135,10 +135,10 @@ export class Medals {
     const level = levelOf(m);
     const last = Math.min(m.levels.length, LEVELS.length);
     const next = level < last ? m.levels[level] : undefined;
-    const text = progress ? progress(m.value, account.profile?.runs ?? 0)
+    const text = progress ? progress(m.value)
       : next ? `${formatScore(m.value)} de ${formatScore(next)} para ${LEVELS[level].name}` : `${formatScore(m.value)}. Nivel máximo`;
     const bar = progress ? '' : `<span class="medal-bar" aria-hidden="true"><i style="width:${next ? Math.min(100, (m.value / next) * 100) : 100}%"></i></span>`;
-    const steps = LEVELS.slice(0, last).map((l, i) => `<li class="${i < level ? 'on' : ''}">${medalImage(m.id, i + 1, false)}<small>${l.name}</small><small>${step ? step[i] : short(m.levels[i])}</small></li>`).join('');
+    const steps = LEVELS.slice(0, last).map((l, i) => `<li class="${i < level ? 'on' : ''}">${medalImage(m.id, i + 1, false)}<small>${l.name}</small><small>${step?.[i] ?? short(m.levels[i])}</small></li>`).join('');
     return `<li class="medal-row"><div class="medal-head">${medalImage(m.id, level)}<div><b>${name}</b><p>${how}</p></div></div>
       ${bar}<p class="medal-next">${text}</p><ol class="medal-steps" style="--steps:${last}">${steps}</ol></li>`;
   }

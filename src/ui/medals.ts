@@ -30,12 +30,9 @@ interface MedalLook {
   /** Centrado en 0,0, dentro de ±8. */
   icon: string;
   /** Para las que no se miden como "10 de 50": qué decir del avance y debajo de cada nivel. */
-  progress?: (value: number, runs: number) => string;
+  progress?: (value: number) => string;
   step?: string[];
 }
-
-/** La API manda 31 menos el lugar, para que un número mayor sea mejor. */
-const FIRST = 30;
 
 export const MEDALS: Record<string, MedalLook> = {
   joined: {
@@ -47,14 +44,15 @@ export const MEDALS: Record<string, MedalLook> = {
     progress: (days) => (!days ? 'Te falta terminar tu primera partida con conexión.' : days >= 365 ? 'Nivel máximo' : `Día ${days} desde tu primera partida`),
     step: ['1.ª partida', '30 días', '1 año'],
   },
+  // Para los primeros 30 jugadores. Al jugador solo se le dice que es de un evento.
   first30: {
-    name: `Primeros ${FIRST}`,
-    how: `Limitada: solo para los primeros ${FIRST} jugadores que terminaron una partida con su cuenta.`,
+    name: 'Explorador',
+    how: 'Medalla de evento.',
     levels: [1, 11, 21],
-    // Un 30 en bloques: los SVG en imagen no pueden usar la tipografía del juego.
-    icon: '<path d="M-9-6.5h8v13h-8v-3h5v-2.2h-4v-2.6h4v-2.2h-5zM1-6.5h8v13H1zM4-3.5v7h2v-7z" fill-rule="evenodd"/>',
-    progress: (value, runs) => (value ? `Fuiste el jugador ${FIRST + 1 - value}` : runs ? 'Los lugares ya se ocuparon.' : 'Termina una partida con conexión para saber tu lugar.'),
-    step: ['21 al 30', '11 al 20', '1 al 10'],
+    // Brújula.
+    icon: '<path d="M0-8.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM0-6.6a6.6 6.6 0 1 1 0 13.2a6.6 6.6 0 1 1 0-13.2z" fill-rule="evenodd"/><path d="M4.6-4.6L1.7 1.7-4.6 4.6-1.7-1.7z"/>',
+    progress: (value) => (value ? 'La conseguiste en un evento.' : 'Se consigue en un evento.'),
+    step: ['', '', ''],
   },
   runs: {
     name: 'Veterano',
