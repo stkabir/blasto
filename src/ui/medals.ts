@@ -1,0 +1,78 @@
+// =====================================================
+// Medallas del perfil. La API calcula el avance y manda
+// los límites de cada nivel; aquí solo su dibujo.
+// El rango usa los mismos niveles y vive en ranks.ts.
+// Otro nivel = otra entrada en LEVELS (y su número en la API).
+// =====================================================
+import { shine, svgUrl } from './shine.js';
+
+interface Level {
+  name: string;
+  light: string;
+  mid: string;
+  dark: string;
+}
+
+export const LEVELS: Level[] = [
+  { name: 'Bronce', light: '#f4b884', mid: '#b9693a', dark: '#4a2413' },
+  { name: 'Plata', light: '#f5f9ff', mid: '#93a4b8', dark: '#2c3847' },
+  { name: 'Oro', light: '#fff0a8', mid: '#e9a31b', dark: '#5a3404' },
+  { name: 'Platino', light: '#e6fffb', mid: '#4fc4c0', dark: '#0d3f49' },
+  { name: 'Diamante', light: '#ffffff', mid: '#9b7bff', dark: '#2a1670' },
+];
+
+/** Iconos centrados en 0,0, dentro de ±8. */
+export const MEDALS: Record<string, { name: string; icon: string }> = {
+  runs: { name: 'Veterano', icon: '<path d="M0-8.5l2.6 7L8 4v3L2.6 5 0 7.5-2.6 5-8 7V4l5.4-5.5z"/>' },
+  days: { name: 'Constancia', icon: '<path d="M.8-9C1.5-4.5 6.3-2.5 6.3 2.2A6.2 6.2 0 0 1 0 8.3a6.2 6.2 0 0 1-6.3-6.1c0-2.7 1.5-4.4 2.7-6 .3 1.7.9 2.6 2 3.1C-2.2-3.5-1.3-6.5.8-9z"/>' },
+  items: { name: 'Coleccionista', icon: '<path d="M-4.5-7h9L8.5-2.5 0 8l-8.5-10.5z"/><path d="M-8.5-2.5h17M-3-2.5L0 8 3-2.5 0-7z" fill="none" stroke="#000" stroke-opacity=".45"/>' },
+};
+
+const star = (points: number, outer: number, inner: number, turn = 0): string => {
+  const p: string[] = [];
+  for (let i = 0; i < points * 2; i++) {
+    const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2 + turn;
+    const r = i % 2 ? inner : outer;
+    p.push(`${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}`);
+  }
+  return `<path d="M${p.join('L')}z"/>`;
+};
+
+const WING = '<path d="M14 9C24 8 29 2 31-9 25-7 20-5 16-1zM13 14c8 1 14-3 17-11-6 1-11 2-15 5zM10 19c7 2 13 0 17-6-6 0-10 0-14 2z"/>';
+const wings = `${WING}<g transform="scale(-1 1)">${WING}</g>`;
+
+/** Lo que cada nivel pone detrás del disco. */
+const BACK = [
+  '',
+  star(16, 20.5, 18),
+  star(8, 25, 17.5),
+  wings + star(8, 24, 17.5),
+  wings + star(12, 27, 17, Math.PI / 12) + star(4, 31, 9),
+];
+const CROWN = '<path d="M-7-19.5l-2.5-9 5.5 3.5L0-31l4 6 5.5-3.5-2.5 9z"/>';
+
+const cache = new Map<string, string>();
+
+function medalSvg(type: string, level: number): string {
+  const key = `${type}|${level}`;
+  let svg = cache.get(key);
+  if (!svg) {
+    const l = LEVELS[Math.max(0, level - 1)];
+    const top = level === LEVELS.length;
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -32 64 64">'
+      + `<defs><linearGradient id="m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${l.light}"/><stop offset=".5" stop-color="${l.mid}"/><stop offset=".75" stop-color="${l.light}"/><stop offset="1" stop-color="${l.mid}"/></linearGradient>`
+      + `<radialGradient id="f" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="${l.mid}"/><stop offset="1" stop-color="${l.dark}"/></radialGradient></defs>`
+      + `<g fill="url(#m)" stroke="${l.dark}" stroke-width="1" stroke-linejoin="round">${BACK[level - 1] ?? ''}<circle r="18"/>${top ? CROWN : ''}</g>`
+      + `<circle r="13.5" fill="url(#f)" stroke="${l.dark}"/>`
+      + `<g fill="${l.light}">${MEDALS[type].icon}</g></svg>`;
+    cache.set(key, svg);
+  }
+  return svg;
+}
+
+/** `level` 0 = todavía sin medalla: se ve la silueta del primer nivel. */
+export function medalImage(type: string, level: number): string {
+  const n = Math.min(level, LEVELS.length);
+  const svg = medalSvg(type, n);
+  return `<span class="medal level-${n}"><img src="${svgUrl(svg)}" alt="">${n >= 3 ? shine(svg) : ''}</span>`;
+}

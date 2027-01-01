@@ -167,6 +167,8 @@ export interface LeaderboardEntry {
   /** #ID público; falta en los puntajes sin cuenta. */
   tag?: string;
   reward?: RewardRef;
+  avatar?: string;
+  card?: string;
 }
 
 export interface BossBullet {

@@ -1,33 +1,94 @@
 // =====================================================
-// Recompensas del perfil: un marco para la nave y un título.
-// La API guarda quién tiene cada una; aquí solo su aspecto.
-// Para agregar otra: una entrada aquí y su color en styles.css
-// (`.reward-<id>`).
+// Marcos y fondos del perfil. Un marco también da un título.
+// La API guarda quién tiene cada uno; aquí solo su aspecto.
+// Para agregar otro: una entrada aquí, su color o fondo en
+// styles.css (`.reward-<id>`, `.card-<id>`) y su id en la API.
 // =====================================================
-import { getDesignPreview } from '../entities/player-render.js';
+import { avatarImage } from './avatars.js';
+import { formatScore } from '../core/constants.js';
+import { shine } from './shine.js';
 import type { RewardRef } from '../core/types.js';
 
-interface RewardLook {
+/** 1 normal, 2 raro, 3 legendario. Solo los legendarios tienen animación. */
+export type Quality = 1 | 2 | 3;
+export const QUALITIES = ['Normal', 'Raro', 'Legendario'];
+
+export interface Item {
   name: string;
-  /** Tamaño de la serie en las numeradas: "Fundador 03/12". */
+  quality: Quality;
+  /** Puntaje que lo desbloquea. */
+  points?: number;
+  /** Solo se obtiene con un código. */
+  code?: boolean;
+}
+
+interface FrameLook extends Item {
+  /** Tamaño de la serie en los numerados: "Fundador 03/12". */
   total?: number;
-  /** Interior de un SVG de 48×48; la nave ocupa el centro. */
+  /** Interior de un SVG de 48×48; el avatar ocupa el centro. */
   frame: string;
 }
 
-const REWARDS: Record<string, RewardLook> = {
+export const FRAMES: Record<string, FrameLook> = {
+  pilot: {
+    name: 'Piloto',
+    quality: 1,
+    points: 75_000,
+    frame: '<path class="plate" d="M9 4h30l5 5v30l-5 5H9l-5-5V9z"/>'
+      + '<path d="M4 15V9l5-5h6M33 4h6l5 5v6M44 33v6l-5 5h-6M15 44H9l-5-5v-6"/>'
+      + '<path class="solid" d="M20 3h8v2h-8zM20 43h8v2h-8z"/>',
+  },
+  ace: {
+    name: 'As',
+    quality: 2,
+    points: 200_000,
+    frame: '<path class="plate" d="M24 2l19 11v22L24 46 5 35V13z"/>'
+      + '<path d="M30 5.5L43 13v22L24 46 5 35V13l13-7.5"/>'
+      + '<path class="thin" d="M39.5 20v13L24 42 8.5 33V20"/>'
+      + '<path class="solid" d="M24-3l2.2 4.7 5.1.6-3.8 3.5 1 5.1L24 8.4l-4.5 2.5 1-5.1-3.8-3.5 5.1-.6z"/>',
+  },
   founder: {
     name: 'Fundador',
+    quality: 3,
+    code: true,
     total: 12,
     frame: '<path class="plate" d="M13 4h22l9 9v22l-9 9H13l-9-9V13z"/>'
       + '<path d="M17 4h-4l-9 9v22l9 9h4M31 4h4l9 9v22l-9 9h-4"/>'
-      + '<path class="solid" d="M24 0l5 4-5 4-5-4zM24 40l5 4-5 4-5-4zM0 24l4-5v10zM48 24l-4-5v10z"/>',
+      + '<path class="thin" d="M14.5 7.5l-7 7v19l7 7M33.5 7.5l7 7v19l-7 7"/>'
+      + '<path class="solid" d="M24-1l6 5-6 5-6-5zM24 39l6 5-6 5-6-5zM-1 24l5-6v12zM49 24l-5-6v12z"/>',
+  },
+  legend: {
+    name: 'Leyenda',
+    quality: 3,
+    points: 500_000,
+    frame: '<circle class="plate" cx="24" cy="24" r="20"/>'
+      + '<path d="M33 6a20 20 0 0 1 0 36M15 6a20 20 0 0 0 0 36M17 42.8a20 20 0 0 0 14 0"/>'
+      + '<path class="thin" d="M37 14a16.5 16.5 0 0 1 0 20M11 14a16.5 16.5 0 0 0 0 20"/>'
+      // Corona.
+      + '<path class="solid" d="M15-3.5l4.8 4L24-5.5l4.2 6 4.8-4-2 11.5H17z"/>'
+      // Tres plumas por lado.
+      + '<path class="solid" d="M3.5 30C-1 28-4 23-4.5 17 0 19 3 22 3.6 26zM5.5 36C1 35.5-2.5 32-4 27.5 1 28.5 4 30.5 5.3 33.5zM9.5 41C5 41.5 1 39.5-1.5 36 3 36 7 37 9 39z"/>'
+      + '<path class="solid" d="M44.5 30C49 28 52 23 52.5 17 48 19 45 22 44.4 26zM42.5 36C47 35.5 50.5 32 52 27.5 47 28.5 44 30.5 42.7 33.5zM38.5 41C43 41.5 47 39.5 49.5 36 45 36 41 37 39 39z"/>',
   },
 };
 
+export const CARDS: Record<string, Item> = {
+  nebula: { name: 'Nebulosa', quality: 1 },
+  orbit: { name: 'Órbita', quality: 2 },
+  aurora: { name: 'Aurora', quality: 3, points: 300_000 },
+};
+
 // Un id que esta versión no conoce (o heredado, como "constructor") se trata como sin recompensa.
-const look = (reward?: RewardRef | null): RewardLook | null =>
-  reward && Object.prototype.hasOwnProperty.call(REWARDS, reward.id) ? REWARDS[reward.id] : null;
+const own = <T>(list: Record<string, T>, id?: string | null): T | null =>
+  id && Object.prototype.hasOwnProperty.call(list, id) ? list[id] : null;
+
+/** Lo que falta para tenerlo; vacío si es para todos. */
+export function requirement(item: Item): string {
+  if (item.points) return `Llega a ${formatScore(item.points)} puntos en una partida`;
+  return item.code ? 'Solo se obtiene con un código' : '';
+}
+
+const look = (reward?: RewardRef | null): FrameLook | null => own(FRAMES, reward?.id);
 
 export function rewardTitle(reward?: RewardRef | null): string {
   const r = look(reward);
@@ -39,8 +100,16 @@ export function rewardTitle(reward?: RewardRef | null): string {
 
 export const rewardClass = (reward?: RewardRef | null): string => (look(reward) ? `reward-${reward!.id}` : '');
 
-/** La nave con su marco, si tiene. */
-export function framedShip(designId: string, color: string, reward?: RewardRef | null): string {
+/** Solo los trazos del marco, para que el brillo no pinte el avatar. */
+const strokes = (frame: string): string => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 60 60" fill="none" stroke="#000" stroke-width="2">'
+  + `${frame.replace(/class="plate"/g, 'opacity="0"').replace(/class="solid"/g, 'fill="#000" stroke="none"').replace(/class="thin"/g, 'stroke-width="1" opacity=".5"')}</svg>`;
+
+/** El avatar (o la nave, si no eligió uno) con su marco, si tiene. */
+export function framedShip(designId: string, color: string, reward?: RewardRef | null, avatar?: string | null): string {
   const r = look(reward);
-  return `<span class="ship-frame ${rewardClass(reward)}">${r ? `<svg viewBox="0 0 48 48" aria-hidden="true">${r.frame}</svg>` : ''}${getDesignPreview(designId, color)}</span>`;
+  const frame = r ? `<svg viewBox="0 0 48 48" aria-hidden="true">${r.frame}</svg>${r.quality === 3 ? shine(strokes(r.frame)) : ''}` : '';
+  return `<span class="ship-frame ${rewardClass(reward)}${r?.quality === 3 ? ' legendary' : ''}">${frame}${avatarImage(avatar, designId, color)}</span>`;
 }
+
+/** Fondo de la tarjeta del perfil o del renglón. Va como primer hijo de un elemento `.has-card`. */
+export const cardBackground = (card?: string | null): string => (own(CARDS, card) ? `<span class="card-bg card-${card}" aria-hidden="true"><i></i><i></i></span>` : '');

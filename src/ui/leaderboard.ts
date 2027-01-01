@@ -1,7 +1,7 @@
 import type { LeaderboardEntry, RewardRef } from '../core/types.js';
 import { account, API_BASE } from '../core/account.js';
 import { formatScore } from '../core/constants.js';
-import { framedShip, rewardClass, rewardTitle } from './rewards.js';
+import { cardBackground, framedShip, rewardClass, rewardTitle } from './rewards.js';
 
 const LEADERBOARD_TIMEOUT_MS = 4000;
 let cachedGlobal: { entries: LeaderboardEntry[]; at: number } | null = null;
@@ -89,6 +89,8 @@ export interface Me {
   color: string;
   tag?: string;
   reward?: RewardRef;
+  avatar?: string;
+  card?: string;
 }
 
 const isMine = (e: LeaderboardEntry, me: Me) => e.isMe === true
@@ -109,11 +111,11 @@ function renderRows(container: HTMLElement, entries: LeaderboardEntry[], me: Me,
   }
   container.innerHTML = entries.map((entry, i) => {
     const rank = from + i + 1;
-    const cls = `lb-row${rank <= 3 ? ` rank-${rank}` : ''}${isMine(entry, me) ? ' current' : ''} ${rewardClass(entry.reward)}`;
+    const cls = `lb-row has-card${rank <= 3 ? ` rank-${rank}` : ''}${isMine(entry, me) ? ' current' : ''} ${rewardClass(entry.reward)}`;
     const details = [rewardTitle(entry.reward), entry.tag ? `#${entry.tag}` : ''].filter(Boolean).join(' · ');
-    return `<div class="${cls}">
+    return `<div class="${cls}">${cardBackground(entry.card)}
       <span class="lb-rank">${rank}</span>
-      ${framedShip(entry.designId ?? '', entry.color || '#22d3ee', entry.reward)}
+      ${framedShip(entry.designId ?? '', entry.color || '#22d3ee', entry.reward, entry.avatar)}
       <span class="lb-who"><span class="lb-name">${escapeHtml(entry.name)}</span>${details ? `<small>${escapeHtml(details)}</small>` : ''}</span>
       <span class="lb-score">${formatScore(entry.score)}</span>
     </div>`;
@@ -160,7 +162,7 @@ function withCurrentEntry(entries: LeaderboardEntry[], me: Me, limit: number = I
     }
     data.push({
       name: me.name, score: me.score, designId: me.designId, color: me.color, date: Date.now(), isMe: true,
-      tag: me.tag, reward: me.reward,
+      tag: me.tag, reward: me.reward, avatar: me.avatar, card: me.card,
     });
     data.sort((a, b) => b.score - a.score);
     if (data.length > 100) data.pop();

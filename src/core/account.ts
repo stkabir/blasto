@@ -29,13 +29,30 @@ interface Identity {
   games: { id: string; name: string; url?: string; active: boolean }[];
 }
 
+/** Avance hacia el siguiente nivel: `levels[level]` es lo que pide. */
+export interface Progress {
+  value: number;
+  level: number;
+  levels: number[];
+}
+
 /** Lo que pertenece solo a Blasto. */
 interface GameData {
   best: number;
-  /** Recompensa que se muestra en la tabla. */
+  /** Marco, avatar y fondo elegidos. */
   reward: string | null;
+  avatar: string | null;
+  card: string | null;
+  /** Lo que ya tiene. Lo gratuito no viene aquí. */
   rewards: OwnedReward[];
+  /** Partidas comprobadas por el servidor. */
+  runs: number;
+  since: string | null;
+  rank: Progress | null;
+  medals: ({ id: string } & Progress)[];
 }
+
+export type Slot = 'frame' | 'avatar' | 'card';
 
 export type Profile = Identity & GameData;
 
@@ -54,7 +71,7 @@ interface Reply<T> {
   data: T | null;
 }
 
-const NO_DATA: GameData = { best: 0, reward: null, rewards: [] };
+const NO_DATA: GameData = { best: 0, reward: null, avatar: null, card: null, rewards: [], runs: 0, since: null, rank: null, medals: [] };
 
 /** Deja solo lo que aceptan todos los juegos: 12 letras, números, espacios y . _ - */
 export function cleanName(raw: string): string {
@@ -68,7 +85,8 @@ class AccountStore {
   constructor() {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Account | null;
-      this.account = saved?.code && saved.profile?.games ? saved : null;
+      // Lo guardado por una versión anterior no trae todos los campos.
+      this.account = saved?.code && saved.profile?.games ? { ...saved, profile: { ...NO_DATA, ...saved.profile } } : null;
     } catch {
       this.account = null;
     }
@@ -153,8 +171,9 @@ class AccountStore {
     return this.update(await this.game<{ player: GameData }>('POST', '/redeem', { code }));
   }
 
-  async showReward(reward: string | null): Promise<number> {
-    return this.update(await this.game<{ player: GameData }>('POST', '/me/reward', { reward }));
+  /** Cambia el marco, el avatar o el fondo. null = ninguno. */
+  async setLook(slot: Slot, id: string | null): Promise<number> {
+    return this.update(await this.game<{ player: GameData }>('POST', '/me/look', { slot, id }));
   }
 
   /** Borra los datos en línea de Blasto. La cuenta y los demás juegos siguen igual. */
@@ -196,7 +215,11 @@ class AccountStore {
   }
 
   private update({ status, data }: Reply<{ player: GameData }>): number {
-    if (data) this.merge({ best: data.player.best, reward: data.player.reward, rewards: data.player.rewards });
+    if (data) {
+      // El nombre y el #ID también vienen, pero manda el servicio de cuentas.
+      const { best, reward, avatar, card, rewards, runs, since, rank, medals } = { ...NO_DATA, ...data.player };
+      this.merge({ best, reward, avatar, card, rewards, runs, since, rank, medals });
+    }
     return status;
   }
 

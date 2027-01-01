@@ -39,9 +39,12 @@ src/
     leaderboard.ts        - Local (localStorage) + global (API) leaderboard
     screens.ts            - Screen stack: only the top one takes input; Escape / Android Back close it
     hangar.ts             - Start screen: ship turntable, swipe, color picker
-    profile.ts            - Perfil screen: name, frame, redeem codes, secret code, delete account
+    profile.ts            - Perfil screen: card, medals, frame/avatar/card pickers, redeem codes, secret code, delete account
     welcome.ts            - Welcome sheet: create the account, sign in or play without one
-    rewards.ts            - Look of each reward (frame + title); owners live in the API
+    rewards.ts            - Look and quality of each frame (+ title) and card background; owners live in the API
+    avatars.ts            - Avatars, composed from the boss and power-up sheets
+    medals.ts, ranks.ts   - Medal and rank emblem drawings per level (bronze to diamond)
+    shine.ts              - Moving light masked by an SVG (legendary frames, medals, ranks)
     customization.ts      - Ajustes screen (sound, shots, background)
     icons.ts              - Inline SVG icons (`data-icon`)
     logo.ts               - Logo SVGs
@@ -188,7 +191,11 @@ Default/fallback design: `wing` (`DEFAULT_DESIGN_ID`). Unknown ids (localStorage
 - Public `#TAG` (4 chars) identifies it; the secret code (`XXXX-XXXX-XXXX`) is the only key and opens it on other devices. Changing the code signs out the others.
 - "Borrar datos de Blasto" (`eraseGame`) erases this game only; "Borrar cuenta" (`remove`) erases every game. Calling the Blasto API marks the account as active here, so `refresh()` skips it when it is not active.
 - `account.startRun()` opens a run on the server, which checks the score against the elapsed time. Offline runs submit without `runId` and stay unverified. The `runId` is kept in `blasto_savedGame`.
-- New reward: entry in `src/ui/rewards.ts` + `.reward-<id>` color in `css/styles.css`; grant it from the API (`player_rewards`).
+- The player picks a frame, an avatar and a card background (`account.setLook`). The leaderboard shows all three; rank and medals appear only in Perfil.
+- New item: entry in `src/ui/rewards.ts` or `avatars.ts` (plus `.reward-<id>` / `.card-<id>` in `css/styles.css`) and the same id in the API's `server/catalog.js`. `points` must match on both sides.
+- Quality (1 normal, 2 raro, 3 legendario) is shown only by the border in the picker. Only legendary items are animated; on the leaderboard, card backgrounds move only in the top 3.
+- Locked items can be previewed on the Perfil card. The preview is never saved or sent.
+- Rank (best verified score) and medals come from the API with their limits. New level: entry in `LEVELS` (`medals.ts`), its drawing in `medals.ts` and `ranks.ts`, and its number in the API.
 
 ## Deployment (blasto.pro)
 - Docker: nginx:alpine serving `index.html` + `dist/` + `css/`.

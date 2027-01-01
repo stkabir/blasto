@@ -267,6 +267,7 @@ class Game {
     this.profile = new ProfileScreen(s, {
       ship: () => ({ design: this.customization.playerDesign, color: this.customization.playerColor }),
       name: () => this.playerName,
+      best: () => this.high,
       onCreate: () => this.welcome.open(() => this.profile.render()),
       onSync: () => this.syncAccount(),
       onErase: () => this.eraseProgress(),
@@ -292,7 +293,7 @@ class Game {
     on('settings-back', () => s.back(), 'menu_back');
     on('settings-sound', () => this.setSound(!this.soundOn));
 
-    const tabs = Array.from(document.querySelectorAll<HTMLElement>('.lb-tab'));
+    const tabs = Array.from($('leaderboard-screen').querySelectorAll<HTMLElement>('.lb-tab'));
     const showTab = (tab: HTMLElement) => {
       for (const t of tabs) {
         t.setAttribute('aria-selected', String(t === tab));
@@ -401,6 +402,7 @@ class Game {
       name: this.playerName, score: this.score, best: this.high,
       designId: this.customization.playerDesign, color: this.customization.playerColor,
       tag: account.profile?.tag, reward: account.shownReward,
+      avatar: account.profile?.avatar ?? undefined, card: account.profile?.card ?? undefined,
     };
   }
 
@@ -1083,6 +1085,7 @@ class Game {
     const settings = this.profiler.getSettings();
     if (getQualityTier() !== this.profiler.tier) {
       setQualityTier(this.profiler.tier);
+      document.body.classList.toggle('low-fx', this.profiler.tier === 'low');
       this.resize();
     }
 

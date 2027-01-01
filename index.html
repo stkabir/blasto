@@ -149,19 +149,30 @@
                 <h2 id="profile-title">Perfil</h2>
             </header>
             <div class="page-body">
-                <div class="profile-card">
+                <section>
+                <div id="profile-card" class="profile-card has-card">
+                    <div id="profile-bg"></div>
                     <div id="profile-ship"></div>
                     <div class="profile-who">
                         <b id="profile-name"></b>
                         <span id="profile-tag"></span>
-                        <span id="profile-reward"></span>
                     </div>
-                    <button id="profile-rename" class="icon-btn" aria-label="Cambiar nombre" data-icon="edit"></button>
+                    <div id="profile-rank"></div>
+                    <dl id="profile-stats"></dl>
+                    <p id="profile-note" role="status"></p>
                 </div>
                 <p id="profile-status" class="hint" role="status"></p>
-                <section id="profile-rewards">
-                    <h3 id="rewards-title">Marco</h3>
-                    <div id="reward-list" class="pick-grid" role="radiogroup" aria-labelledby="rewards-title"></div>
+                <section id="profile-medals">
+                    <h3>Medallas</h3>
+                    <ul id="medal-list"></ul>
+                </section>
+                <h3 id="looks-title">Personalizar</h3>
+                <div id="look-tabs" class="lb-tabs" role="tablist" aria-labelledby="looks-title">
+                    <button id="look-tab-frame" class="lb-tab" role="tab" aria-controls="look-list" data-slot="frame">Marco</button>
+                    <button id="look-tab-avatar" class="lb-tab" role="tab" aria-controls="look-list" data-slot="avatar">Avatar</button>
+                    <button id="look-tab-card" class="lb-tab" role="tab" aria-controls="look-list" data-slot="card">Fondo</button>
+                </div>
+                <div id="look-list" class="pick-grid" role="radiogroup" aria-labelledby="looks-title"></div>
                 </section>
                 <button id="redeem-btn" class="plain-btn strong">Canjear código</button>
                 <section id="profile-access">
@@ -179,6 +190,7 @@
                     <ul id="game-list"></ul>
                 </section>
                 <h3>Cuenta</h3>
+                <button id="profile-rename" class="plain-btn">Cambiar nombre</button>
                 <button id="create-btn" class="plain-btn strong">Crear cuenta</button>
                 <button id="signin-btn" class="plain-btn"></button>
                 <button id="erase-btn" class="plain-btn danger">Borrar datos de Blasto</button>
