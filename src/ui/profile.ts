@@ -3,6 +3,7 @@
 // marco, avatar y fondo, canje de códigos, juegos de la cuenta
 // y acceso desde otros dispositivos.
 // =====================================================
+import { Capacitor } from '@capacitor/core';
 import { account, GAME_ID, type Slot } from '../core/account.js';
 import { formatScore } from '../core/constants.js';
 import { soundManager } from '../systems/audio.js';
@@ -16,6 +17,9 @@ import { bindRadioKeys, checkRadio, type Screens } from './screens.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 
+// Las webs de los otros juegos pueden tener tienda, y Google Play prohíbe llevar de la app
+// a un pago externo.
+const LINK_GAMES = !Capacitor.isNativePlatform();
 const MASK = '••••-••••-••••';
 const OFFLINE = 'Sin conexión con el servidor. Intenta de nuevo.';
 
@@ -158,7 +162,7 @@ export class ProfileScreen {
     $('erase-btn').classList.toggle('hidden', !p);
     $('profile-games').classList.toggle('hidden', !p);
     $('game-list').innerHTML = (p?.games ?? [])
-      .map((g) => `<li class="${g.active ? 'on' : ''}">${g.url && g.id !== GAME_ID ? `<a href="${g.url}" target="_blank" rel="noopener">${g.name}</a>` : g.name}<span>${g.active ? 'Activa' : 'Sin usar'}</span></li>`).join('');
+      .map((g) => `<li class="${g.active ? 'on' : ''}">${LINK_GAMES && g.url && g.id !== GAME_ID ? `<a href="${g.url}" target="_blank" rel="noopener">${g.name}</a>` : g.name}<span>${g.active ? 'Activa' : 'Sin usar'}</span></li>`).join('');
     $('create-btn').classList.toggle('hidden', !!p);
     $('signin-btn').textContent = p ? 'Entrar a otra cuenta' : 'Ya tengo un código';
     $('secret-code').textContent = this.codeVisible ? account.code : MASK;
