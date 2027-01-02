@@ -14,8 +14,8 @@ export function svgUrl(svg: string): string {
   return url;
 }
 
-/** `svg` debe ser un documento completo; cuenta lo opaco. */
-export function shine(svg: string): string {
-  const url = `url('${svgUrl(svg).replace(/'/g, '%27')}')`;
+/** `image` es la dirección del dibujo (svgUrl para un SVG, que debe ser un documento completo); cuenta lo opaco. */
+export function shine(image: string): string {
+  const url = `url('${image.replace(/'/g, '%27')}')`;
   return `<span class="shine" style="-webkit-mask-image:${url};mask-image:${url}"><i></i></span>`;
 }

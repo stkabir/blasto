@@ -1044,6 +1044,19 @@ body {
     height: 78%;
 }
 
+.ship-frame .photo {
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+/* Marco en imagen: el mismo dibujo que los demás, de -6 a 54 de 48. */
+.ship-frame .frame {
+    position: absolute;
+    inset: -12.5%;
+    width: 125%;
+    height: 125%;
+}
+
 /* Marcos animados: halo que respira y una luz que recorre el marco. */
 .ship-frame.animated::before {
     content: '';
@@ -1081,6 +1094,19 @@ body {
 @keyframes breathe {
     from { opacity: 0.45; transform: scale(0.94); }
     to { opacity: 1; transform: scale(1.06); }
+}
+
+/* Los marcos del panel llevan el color de su calidad. */
+.reward-quality-1 {
+    --reward: #6bb8ff;
+}
+
+.reward-quality-2 {
+    --reward: #c08bff;
+}
+
+.reward-quality-3 {
+    --reward: #ffc95c;
 }
 
 /* Un color por marco (src/ui/rewards.ts). */
@@ -1674,17 +1700,20 @@ body {
     margin: 10px 0 12px;
 }
 
-.look-card {
+.look-card,
+.store-item {
     --quality: #2f9bff;
     position: relative;
     border: 2px solid var(--quality);
 }
 
-.look-card.quality-2 {
+.look-card.quality-2,
+.store-item.quality-2 {
     --quality: #a855f7;
 }
 
-.look-card.quality-3 {
+.look-card.quality-3,
+.store-item.quality-3 {
     --quality: #ffb92e;
     box-shadow: 0 0 10px rgba(255, 185, 46, 0.35), inset 0 0 14px rgba(255, 185, 46, 0.16);
 }
@@ -1742,6 +1771,125 @@ body {
     width: 64px;
     height: 64px;
     margin-top: -26px;
+}
+
+/* ---------- Tienda ---------- */
+#store-screen .hint {
+    max-width: none;
+}
+
+#store-note {
+    margin-bottom: 12px;
+}
+
+#store-list {
+    display: grid;
+    gap: 12px;
+    list-style: none;
+}
+
+.store-item {
+    display: grid;
+    grid-template-columns: 112px 1fr;
+    gap: 12px 14px;
+    padding: 12px;
+    background: var(--plate);
+    border-radius: 4px;
+}
+
+.store-item.pack {
+    grid-template-columns: 1fr;
+}
+
+/* Plataforma iluminada, como la de la nave en el Hangar. */
+.store-art {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    min-height: 112px;
+    padding: 12px 0;
+    background: radial-gradient(ellipse 60% 22% at 50% 84%, color-mix(in srgb, var(--quality) 50%, transparent), transparent), #0b1017;
+    border-radius: 2px;
+}
+
+.store-art .ship-frame {
+    --size: 72px;
+}
+
+.pack .store-art .ship-frame {
+    --size: 60px;
+}
+
+.store-art .card-swatch {
+    flex: 0 1 92px;
+    min-width: 0;
+    height: 56px;
+}
+
+.store-more {
+    color: var(--ink-2);
+}
+
+.store-info h3 {
+    margin: 0;
+    color: var(--text);
+    font-size: 18px;
+    line-height: 1.2;
+}
+
+.store-info p {
+    margin-top: 6px;
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--ink-2);
+}
+
+.store-quality {
+    font-size: 13px;
+    font-weight: 600;
+    color: color-mix(in srgb, var(--quality) 65%, var(--text));
+}
+
+.store-info .store-has {
+    font-weight: 600;
+    color: var(--text);
+}
+
+.store-info .store-has.saving {
+    color: var(--gold);
+}
+
+.store-item .plain-btn {
+    grid-column: 1 / -1;
+    touch-action: pan-y;
+}
+
+.ui .store-item .buy {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #0b1017;
+}
+
+#store-foot {
+    margin-top: 14px;
+}
+
+#photo-status:not(:empty) {
+    padding: 4px 0 2px;
+}
+
+#player-photo {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+#player-photo img {
+    width: 168px;
+    height: 168px;
+    border-radius: 50%;
+    object-fit: cover;
 }
 
 #profile-screen .plain-btn {

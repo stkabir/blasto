@@ -4,6 +4,7 @@
 // récord y recompensas, en la API de Blasto.
 // El código secreto es la única llave. El #ID no da acceso.
 // =====================================================
+import { dataUrl } from './photo.js';
 import type { RewardRef } from './types.js';
 
 // ?api=local usa las API del propio equipo. Solo acepta ese valor: una dirección
@@ -18,7 +19,12 @@ export const DEFAULT_NAME = 'Jugador 1';
 const KEY = 'blasto_account';
 /** Sin cuenta a propósito (no la quiso, cambió el código o la borró): no se crea otra sin que la pidan. */
 const CLOSED_KEY = 'blasto_accountClosed';
+/** Copia de la imagen en revisión: solo la ve quien la subió, y el servidor no la entrega. */
+const PHOTO_KEY = 'blasto_photo';
 const TIMEOUT_MS = 6000;
+const UPLOAD_TIMEOUT_MS = 30_000;
+/** En el lugar del avatar significa "la imagen del jugador". */
+export const CUSTOM_AVATAR = 'avatar-propio';
 
 export interface OwnedReward {
   id: string;
@@ -55,6 +61,14 @@ interface GameData {
   medals: ({ id: string } & Progress)[];
   /** Las de cada lugar del perfil (null = vacío), o null si nunca eligió. */
   shownMedals: (string | null)[] | null;
+  customAvatar: CustomAvatar;
+}
+
+export interface CustomAvatar {
+  /** La aprobada, que ven todos. */
+  image: string | null;
+  /** En qué va la última que subió. */
+  status: 'pending' | 'approved' | 'rejected' | null;
 }
 
 /** Lo que cualquiera puede ver de un jugador. */
@@ -66,6 +80,7 @@ export interface PublicPlayer {
   since: string;
   reward: RewardRef | null;
   avatar: string | null;
+  avatarImage?: string | null;
   card: string | null;
   /** Nivel del rango; 0 = todavía ninguno. */
   rank: number;
@@ -92,7 +107,7 @@ interface Reply<T> {
   data: T | null;
 }
 
-const NO_DATA: GameData = { best: 0, reward: null, avatar: null, card: null, rewards: [], runs: 0, since: null, rank: null, medals: [], shownMedals: null };
+const NO_DATA: GameData = { best: 0, reward: null, avatar: null, card: null, rewards: [], runs: 0, since: null, rank: null, medals: [], shownMedals: null, customAvatar: { image: null, status: null } };
 
 /** Deja solo lo que aceptan todos los juegos: 12 letras, números, espacios y . _ - */
 export function cleanName(raw: string): string {
@@ -125,6 +140,19 @@ class AccountStore {
   get shownReward(): OwnedReward | undefined {
     const p = this.profile;
     return p?.rewards.find((r) => r.id === p.reward);
+  }
+
+  /** La imagen que subió, como la ve el jugador: la que está en revisión va antes que la aprobada. */
+  get photo(): string | null {
+    const p = this.profile;
+    if (!p) return null;
+    if (p.customAvatar.status === 'pending') {
+      try {
+        const copy = JSON.parse(localStorage.getItem(PHOTO_KEY) ?? 'null') as { tag: string; image: string } | null;
+        if (copy?.tag === p.tag && copy.image.startsWith('data:image/')) return copy.image;
+      } catch { /* Queda la aprobada. */ }
+    }
+    return p.customAvatar.image;
   }
 
   /** Crea la cuenta si falta. Devuelve false si no se pudo. */
@@ -216,6 +244,35 @@ class AccountStore {
     return this.update(await this.game<{ player: GameData }>('POST', '/me/medals', { medals }));
   }
 
+  /** Sube la imagen, ya recortada, y la pone de avatar. Los demás la ven cuando se aprueba. */
+  async uploadPhoto(image: Blob): Promise<number> {
+    const tag = this.profile?.tag;
+    const reply = await this.game<{ player: GameData }>('PUT', '/me/avatar', image);
+    if (reply.data) {
+      try {
+        localStorage.setItem(PHOTO_KEY, JSON.stringify({ tag, image: await dataUrl(image) }));
+      } catch { /* Sin espacio: la verá cuando se apruebe. */ }
+    }
+    return this.update(reply);
+  }
+
+  async removePhoto(): Promise<number> {
+    const status = this.update(await this.game<{ player: GameData }>('DELETE', '/me/avatar'));
+    if (status === 200) localStorage.removeItem(PHOTO_KEY);
+    return status;
+  }
+
+  /** Avisa de una imagen inapropiada. Va sin el código secreto: no hace falta tener cuenta. */
+  async reportPhoto(image: string): Promise<number> {
+    return (await this.request(API_BASE, 'POST', '/avatars/report', { image }, null)).status;
+  }
+
+  /** Abre el cobro de un producto. `url` es la página donde se paga. */
+  async checkout(product: string): Promise<{ status: number; url: string | null }> {
+    const { status, data } = await this.game<{ url: string }>('POST', '/store/checkout', { product });
+    return { status, url: data?.url ?? null };
+  }
+
   /** Borra los datos en línea de Blasto. La cuenta y los demás juegos siguen igual. */
   async eraseGame(): Promise<boolean> {
     const { status } = await this.game('DELETE', '/me');
@@ -241,6 +298,7 @@ class AccountStore {
   close(): void {
     this.account = null;
     localStorage.removeItem(KEY);
+    localStorage.removeItem(PHOTO_KEY);
     localStorage.setItem(CLOSED_KEY, '1');
   }
 
@@ -257,8 +315,8 @@ class AccountStore {
   private update({ status, data }: Reply<{ player: GameData }>): number {
     if (data) {
       // El nombre y el #ID también vienen, pero manda el servicio de cuentas.
-      const { best, reward, avatar, card, rewards, runs, since, rank, medals, shownMedals } = { ...NO_DATA, ...data.player };
-      this.merge({ best, reward, avatar, card, rewards, runs, since, rank, medals, shownMedals });
+      const { best, reward, avatar, card, rewards, runs, since, rank, medals, shownMedals, customAvatar } = { ...NO_DATA, ...data.player };
+      this.merge({ best, reward, avatar, card, rewards, runs, since, rank, medals, shownMedals, customAvatar });
     }
     return status;
   }
@@ -283,12 +341,13 @@ class AccountStore {
 
   private async request<T>(base: string, method: string, path: string, body?: unknown, code: string | null = this.code): Promise<Reply<T>> {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const file = body instanceof Blob;
+    const timer = window.setTimeout(() => controller.abort(), file ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
     try {
       const res = await fetch(`${base}/api${path}`, {
         method,
-        headers: { 'Content-Type': 'application/json', ...(code && { Authorization: `Bearer ${code}` }) },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: { 'Content-Type': file ? body.type : 'application/json', ...(code && { Authorization: `Bearer ${code}` }) },
+        body: body === undefined ? undefined : file ? body : JSON.stringify(body),
         signal: controller.signal,
       });
       // El código guardado dejó de servir: alguien lo cambió, o borró la cuenta, desde otro lado.

@@ -136,7 +136,7 @@ export const PLAYER_DESIGNS: Record<string, PlayerDesign> = {
   mantis: design('mantis', 'Mantis', '#e879f9'),
 };
 
-export const GAME_VERSION = '2.2.2';
+export const GAME_VERSION = '2.3.0';
 
 export const BULLET_STYLES: Record<string, BulletStyle> = {
   glow:      { id: 'glow',      name: 'Brillo' },

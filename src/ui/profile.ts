@@ -4,15 +4,17 @@
 // y acceso desde otros dispositivos.
 // =====================================================
 import { Capacitor } from '@capacitor/core';
-import { account, GAME_ID, type Slot } from '../core/account.js';
+import { account, CUSTOM_AVATAR, GAME_ID, type Slot } from '../core/account.js';
+import { refreshCatalog } from '../core/catalog.js';
 import { formatScore } from '../core/constants.js';
+import { squarePhoto } from '../core/photo.js';
 import { soundManager } from '../systems/audio.js';
-import { AVATARS } from './avatars.js';
+import { escapeHtml } from './html.js';
 import { icon } from './icons.js';
 import { LEVELS } from './medals.js';
 import { Medals } from './medals-screen.js';
 import { monthYear, rankHtml, statsHtml, type Stat } from './player-card.js';
-import { CARDS, FRAMES, QUALITIES, cardBackground, framedShip, requirement, rewardTitle, type Item } from './rewards.js';
+import { HAS_STORE, QUALITIES, cardBackground, findItem, framedShip, itemsOf, requirement, rewardTitle } from './rewards.js';
 import { bindRadioKeys, checkRadio, type Screens } from './screens.js';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -32,11 +34,15 @@ const ERRORS: Record<number, string> = {
   429: 'Demasiados intentos. Espera 15 minutos.',
 };
 
-/** Todo lo que se puede mostrar, lo tenga o no el jugador. La primera opción de cada uno es no elegir nada. */
-const LOOKS: Record<Slot, { none: string; items: Record<string, Item> }> = {
-  frame: { none: 'Sin marco', items: FRAMES },
-  avatar: { none: 'Tu nave', items: AVATARS },
-  card: { none: 'Liso', items: CARDS },
+/** La primera opción de cada lista: no elegir nada. */
+const NONE: Record<Slot, string> = { frame: 'Sin marco', avatar: 'Tu nave', card: 'Liso' };
+
+/** Por qué no se pudo cambiar la imagen del jugador. */
+const PHOTO_ERRORS: Record<number, string> = {
+  403: 'Necesitas tener este artículo para subir tu imagen.',
+  413: 'No pudimos usar esa imagen. Prueba con otra.',
+  422: 'No pudimos usar esa imagen. Prueba con otra.',
+  429: 'Demasiados cambios seguidos. Espera unos minutos.',
 };
 
 export interface ProfileHost {
@@ -44,6 +50,8 @@ export interface ProfileHost {
   name: () => string;
   /** Récord de este dispositivo. */
   best: () => number;
+  /** Abre la tienda. */
+  onStore: () => void;
   /** El jugador pidió crear su cuenta. */
   onCreate: () => void;
   /** Hay datos nuevos de la cuenta: su nombre y su récord. */
@@ -114,7 +122,7 @@ export class ProfileScreen {
     ));
     on('erase-btn', () => this.ask(
       'Borrar datos de Blasto',
-      'Se borran tus puntajes globales, tus recompensas y el progreso de este dispositivo. Los códigos ya canjeados no se recuperan. Tu cuenta y los demás juegos siguen igual. No se puede deshacer.',
+      'Se borran tus puntajes globales, tus recompensas y el progreso de este dispositivo. Los códigos ya canjeados y lo que compraste no se recuperan. Tu cuenta y los demás juegos siguen igual. No se puede deshacer.',
       'Borrar datos',
       async () => {
         const ok = await account.eraseGame();
@@ -128,6 +136,15 @@ export class ProfileScreen {
       'Borrar cuenta',
       async () => this.render(await account.remove() ? 'Cuenta borrada.' : OFFLINE),
     ));
+    on('look-store', () => host.onStore());
+    on('photo-btn', () => this.choosePhoto());
+    on('photo-remove', () => this.ask(
+      'Quitar tu imagen',
+      'Se borra de tu perfil y de nuestro servidor. Puedes subir otra cuando quieras.',
+      'Quitar',
+      async () => { this.note = PHOTO_ERRORS[await account.removePhoto()] ?? ''; this.render(); },
+    ));
+    $('photo-file').addEventListener('change', () => void this.sendPhoto());
     bindRadioKeys($('look-list'));
     const tabs = Array.from($('look-tabs').querySelectorAll<HTMLElement>('.lb-tab'));
     for (const tab of tabs) on(tab.id, () => { this.slot = tab.dataset.slot as Slot; this.note = ''; this.renderCard(); this.renderLooks(); });
@@ -141,14 +158,22 @@ export class ProfileScreen {
     });
   }
 
-  open(): void {
+  open(slot: Slot = 'avatar'): void {
     this.codeVisible = false;
     this.trying = {};
     this.note = '';
-    this.slot = 'avatar';
+    this.slot = slot;
     this.render();
     this.screens.open('profile');
+    void refreshCatalog().then(() => this.renderLooks());
     if (account.profile) void account.refresh().then(() => { this.host.onSync(); this.render(); });
+  }
+
+  /** Abre el perfil con este artículo a la vista o, si es la imagen del jugador, con el botón para subirla. */
+  openLooks(slot: Slot, id: string): void {
+    this.open(slot);
+    const option = $('look-list').querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+    (id === CUSTOM_AVATAR ? $('photo-tools') : option ?? $('looks-title')).scrollIntoView({ block: 'center' });
   }
 
   render(status: string = ''): void {
@@ -184,7 +209,13 @@ export class ProfileScreen {
   private owns(slot: Slot, id: string | null): boolean {
     const p = account.profile;
     if (!p) return false;
-    return id === null || !requirement(LOOKS[slot].items[id]) || p.rewards.some((r) => r.id === id);
+    const item = findItem(slot, id);
+    return !item || !requirement(item) || p.rewards.some((r) => r.id === id);
+  }
+
+  /** La imagen del jugador o, si no ha subido una, la de muestra. */
+  private photo(avatar: string | null): string | null {
+    return avatar === CUSTOM_AVATAR ? account.photo ?? (this.trying.avatar === avatar ? findItem('avatar', avatar)?.image ?? null : null) : null;
   }
 
   /** Un marco numerado lleva su número solo si es del jugador. */
@@ -199,7 +230,7 @@ export class ProfileScreen {
     $('profile-note').textContent = note;
     $('profile-card').classList.toggle('noted', note !== '');
     $('profile-bg').innerHTML = cardBackground(this.shown('card'));
-    $('profile-ship').innerHTML = framedShip(design, color, this.frameRef(this.shown('frame')), this.shown('avatar'));
+    $('profile-ship').innerHTML = framedShip(design, color, this.frameRef(this.shown('frame')), this.shown('avatar'), this.photo(this.shown('avatar')));
     $('profile-name').textContent = this.host.name();
     $('profile-tag').textContent = p ? `#${p.tag}` : '';
 
@@ -218,7 +249,8 @@ export class ProfileScreen {
   private tryingText(): string {
     const id = this.trying[this.slot];
     if (!id || this.owns(this.slot, id)) return '';
-    const item = LOOKS[this.slot].items[id];
+    const item = findItem(this.slot, id);
+    if (!item) return '';
     return `Vista previa de ${item.name}. ${requirement(item) || 'Crea tu cuenta para usarlo'}.`;
   }
 
@@ -229,31 +261,72 @@ export class ProfileScreen {
       tab.tabIndex = on ? 0 : -1;
     }
     const slot = this.slot;
-    const { none, items } = LOOKS[slot];
     const { design, color } = this.host.ship();
     const list = $('look-list');
     const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
     list.innerHTML = '';
-    for (const id of [null, ...Object.keys(items)]) {
-      const item = id === null ? null : items[id];
+    for (const id of [null, ...itemsOf(slot, account.profile?.rewards.map((r) => r.id) ?? [])]) {
+      const item = id === null ? null : findItem(slot, id);
       const quality = item?.quality ?? 1;
       const owned = this.owns(slot, id);
       const need = item && !owned ? requirement(item) : '';
-      const name = item ? (slot === 'frame' && rewardTitle(this.frameRef(id))) || item.name : none;
+      const name = item ? (slot === 'frame' && rewardTitle(this.frameRef(id))) || item.name : NONE[slot];
       const b = document.createElement('button');
       b.className = `pick-card look-card quality-${quality}${id !== null && this.trying[slot] === id ? ' trying' : ''}`;
       b.dataset.id = id ?? '';
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-label', [name, QUALITIES[quality - 1], need].filter(Boolean).join('. '));
       b.innerHTML = (slot === 'card' ? `<span class="card-swatch has-card">${cardBackground(id)}</span>`
-        : framedShip(design, color, slot === 'frame' ? this.frameRef(id) : null, slot === 'avatar' ? id : null))
-        + `<span>${name}</span>${need ? icon('lock') : icon('check')}`;
+        : framedShip(design, color, slot === 'frame' ? this.frameRef(id) : null, slot === 'avatar' ? id : null, id === CUSTOM_AVATAR ? account.photo ?? item?.image : null))
+        + `<span>${escapeHtml(name)}</span>${need ? icon('lock') : icon('check')}`;
       b.classList.toggle('locked', need !== '');
       b.addEventListener('click', () => { soundManager.play('menu_click'); void this.pick(slot, id); });
       list.append(b);
     }
     checkRadio(list, (el) => el.dataset.id === (this.active(slot) ?? ''));
+    this.renderTools();
     if (focused !== undefined) list.querySelector<HTMLElement>(`[data-id="${focused}"]`)?.focus({ preventScroll: true });
+  }
+
+  /** Lo que va debajo de la lista: la imagen del jugador o el camino a la tienda. */
+  private renderTools(): void {
+    const trying = this.trying[this.slot];
+    const item = trying && !this.owns(this.slot, trying) ? findItem(this.slot, trying) : null;
+    $('look-store').classList.toggle('hidden', !HAS_STORE || !item?.event || !item.image);
+    const mine = this.slot === 'avatar' && account.profile?.rewards.some((r) => r.id === CUSTOM_AVATAR) === true;
+    const status = account.profile?.customAvatar.status ?? null;
+    $('photo-tools').classList.toggle('hidden', !mine);
+    $('photo-status').textContent = this.sending ? 'Subiendo tu imagen…'
+      : status === 'pending' ? 'Tu imagen está en revisión. Por ahora solo tú la ves.'
+      : status === 'rejected' ? 'Tu última imagen no se aprobó. Puedes subir otra.'
+      : status === 'approved' ? '' : 'Sube la imagen que quieras usar de avatar. La revisamos antes de mostrarla a los demás.';
+    const change = $('photo-btn') as HTMLButtonElement;
+    change.textContent = status ? 'Cambiar imagen' : 'Subir imagen';
+    change.disabled = this.sending;
+    $('photo-remove').classList.toggle('hidden', !status || this.sending);
+  }
+
+  private sending = false;
+
+  private choosePhoto(): void {
+    if (!this.sending) ($('photo-file') as HTMLInputElement).click();
+  }
+
+  private async sendPhoto(): Promise<void> {
+    const input = $('photo-file') as HTMLInputElement;
+    const file = input.files?.[0];
+    // Vacío, para que elegir otra vez el mismo archivo también cuente.
+    input.value = '';
+    if (!file || this.sending) return;
+    this.sending = true;
+    this.note = '';
+    this.renderLooks();
+    const image = await squarePhoto(file);
+    const status = image ? await account.uploadPhoto(image) : 422;
+    this.sending = false;
+    delete this.trying.avatar;
+    if (status !== 200) this.note = PHOTO_ERRORS[status] ?? OFFLINE;
+    this.render();
   }
 
   /** Activa lo que el jugador tiene; lo demás solo se prueba en su tarjeta. */
@@ -265,6 +338,8 @@ export class ProfileScreen {
       this.render();
       return;
     }
+    // Todavía no hay imagen que poner.
+    if (id === CUSTOM_AVATAR && !account.photo) return this.choosePhoto();
     // Se ve de inmediato, mientras responde el servidor.
     if (id === null) delete this.trying[slot];
     else this.trying[slot] = id;

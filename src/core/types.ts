@@ -168,6 +168,8 @@ export interface LeaderboardEntry {
   tag?: string;
   reward?: RewardRef;
   avatar?: string;
+  /** La imagen que subió el jugador, ya aprobada y solo mientras la usa. */
+  avatarImage?: string | null;
   card?: string;
 }
 

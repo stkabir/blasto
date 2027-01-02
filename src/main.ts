@@ -37,9 +37,12 @@ import { saveLocalScore, renderLocalLeaderboard, renderGlobalLeaderboard, render
 import { selectDesign, selectColor, SettingsLists, type CustomizationState } from './ui/customization.js';
 import { Screens } from './ui/screens.js';
 import { ProfileScreen } from './ui/profile.js';
+import { findSlot, replaceBroken } from './ui/rewards.js';
+import { StoreScreen } from './ui/store.js';
 import { PlayerSheet } from './ui/player-card.js';
 import { WelcomeSheet } from './ui/welcome.js';
 import { DEFAULT_NAME, account, cleanName } from './core/account.js';
+import { refreshCatalog } from './core/catalog.js';
 import { drawRocket, drawFreezeVignette } from './entities/powerup-render.js';
 import { getWordmarkSVG, getSplashLogoSVG } from './ui/logo.js';
 import { Hangar } from './ui/hangar.js';
@@ -67,6 +70,7 @@ class Game {
   screens: Screens;
   settings: SettingsLists;
   profile!: ProfileScreen;
+  store!: StoreScreen;
   welcome!: WelcomeSheet;
 
   playerName: string;
@@ -160,6 +164,7 @@ class Game {
     this.screens.open('hangar', false);
     // También en un dispositivo que ya tenía nombre: la cuenta puede existir en otro, así que nunca se crea sin preguntar.
     if (!account.profile && !account.closed) this.welcome.open(() => undefined, true);
+    else void this.store.resume();
 
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -265,11 +270,25 @@ class Game {
       name: () => this.playerName,
       best: () => this.high,
       onCreate: () => this.welcome.open(() => this.profile.render()),
+      onStore: () => this.store.open(),
       onSync: () => this.syncAccount(),
       onErase: () => this.eraseProgress(),
     });
     this.welcome = new WelcomeSheet(s, this.profile, { name: () => this.playerName, setName: (name) => this.setName(name) });
+    this.store = new StoreScreen(s, {
+      ship: () => ({ design: this.customization.playerDesign, color: this.customization.playerColor }),
+      onCreate: (done) => this.welcome.open(() => { this.syncAccount(); done(); }),
+      onUse: (item) => {
+        s.close('store');
+        // Si la tienda se abrió desde el perfil, ese es el que se usa.
+        s.close('profile');
+        this.profile.openLooks(findSlot(item.id) ?? 'avatar', item.id);
+      },
+    });
+    void refreshCatalog();
     void account.refresh().then(() => this.syncAccount());
+    // Estos errores no suben por la página, pero se pueden capturar.
+    document.addEventListener('error', (e) => replaceBroken(e.target), true);
     on('profile-btn', () => this.profile.open());
 
     s.addSheet('name', 'name-sheet', 'input');
@@ -402,7 +421,7 @@ class Game {
       name: this.playerName, score: this.score, best: this.high,
       designId: this.customization.playerDesign, color: this.customization.playerColor,
       tag: account.profile?.tag, reward: account.shownReward,
-      avatar: account.profile?.avatar ?? undefined, card: account.profile?.card ?? undefined,
+      avatar: account.profile?.avatar ?? undefined, avatarImage: account.profile?.customAvatar.image, card: account.profile?.card ?? undefined,
     };
   }
 

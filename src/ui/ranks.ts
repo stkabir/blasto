@@ -117,5 +117,5 @@ export function rankImage(level: number): string {
   if (level < 1) return '';
   const n = Math.min(level, LEVELS.length);
   const svg = rankSvg(n);
-  return `<span class="rank-badge level-${n}"><img src="${svgUrl(svg)}" alt="">${shine(svg)}</span>`;
+  return `<span class="rank-badge level-${n}"><img src="${svgUrl(svg)}" alt="">${shine(svgUrl(svg))}</span>`;
 }

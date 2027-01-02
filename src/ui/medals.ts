@@ -138,5 +138,5 @@ function medalSvg(type: string, level: number): string {
 export function medalImage(type: string, level: number, animated = true): string {
   const n = Math.min(level, LEVELS.length);
   const svg = medalSvg(type, n);
-  return `<span class="medal level-${n}${animated ? '' : ' still'}"><img src="${svgUrl(svg)}" alt="">${animated && n >= 3 ? shine(svg) : ''}</span>`;
+  return `<span class="medal level-${n}${animated ? '' : ' still'}"><img src="${svgUrl(svg)}" alt="">${animated && n >= 3 ? shine(svgUrl(svg)) : ''}</span>`;
 }

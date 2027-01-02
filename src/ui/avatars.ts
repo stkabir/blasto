@@ -3,9 +3,12 @@
 // cristal. Se componen con las hojas que ya carga el juego.
 // Para agregar otro: una entrada aquí y su id en la API.
 // =====================================================
+import { CUSTOM_AVATAR } from '../core/account.js';
+import { remoteItem } from '../core/catalog.js';
 import { drawBossPart, drawGem, drawRockShade } from '../core/sprites.js';
 import { getDesignPreview } from '../entities/player-render.js';
 import { drawGlow } from '../systems/glow.js';
+import { escapeHtml } from './html.js';
 import type { Item } from './rewards.js';
 
 interface AvatarLook extends Item {
@@ -87,8 +90,18 @@ export const AVATARS: Record<string, AvatarLook> = {
 
 const cache = new Map<string, string>();
 
-/** <img> del avatar. Sin avatar, o si esta versión no lo conoce, la nave del jugador. */
-export function avatarImage(avatar: string | null | undefined, designId: string, color: string): string {
+/** Una imagen del panel. Si no carga, `replaceBroken` (rewards.ts) pone la nave en su lugar. */
+const picture = (url: string, designId: string, color: string): string =>
+  `<img class="ship-preview photo" src="${escapeHtml(url)}" data-design="${escapeHtml(designId)}" data-color="${escapeHtml(color)}" alt="">`;
+
+/**
+ * <img> del avatar. Sin avatar, o si esta versión no lo conoce, la nave del jugador. `photo` es la
+ * imagen que subió, si la usa.
+ */
+export function avatarImage(avatar: string | null | undefined, designId: string, color: string, photo?: string | null): string {
+  if (avatar === CUSTOM_AVATAR) return photo ? picture(photo, designId, color) : getDesignPreview(designId, color);
+  const remote = remoteItem(avatar);
+  if (remote?.slot === 'avatar') return picture(remote.image, designId, color);
   const look = avatar && Object.prototype.hasOwnProperty.call(AVATARS, avatar) ? AVATARS[avatar] : null;
   if (!look) return getDesignPreview(designId, color);
   let url = cache.get(avatar!);

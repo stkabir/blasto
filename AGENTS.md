@@ -38,6 +38,7 @@ src/
     screens.ts            - Screen stack: only the top one takes input; Escape / Android Back close it
     hangar.ts             - Start screen: ship turntable, swipe, color picker
     profile.ts            - Perfil screen: card, medals, frame/avatar/card pickers, redeem codes, secret code, delete account
+    store.ts              - Tienda screen (web only): products of the panel, pays on Mercado Pago
     player-card.ts        - Public profile sheet of another player, and the card pieces it shares with Perfil
     welcome.ts            - Welcome sheet: create the account, sign in or play without one
     rewards.ts            - Look and quality of each frame (+ title) and card background; owners live in the API
@@ -195,7 +196,10 @@ Default/fallback design: `wing` (`DEFAULT_DESIGN_ID`). Unknown ids (localStorage
 - `account.startRun()` opens a run on the server, which checks the score against the elapsed time. Offline runs submit without `runId` and stay unverified. The `runId` is kept in `blasto_savedGame`.
 - The player picks a frame, an avatar and a card background (`account.setLook`). The leaderboard shows all three; rank and medals appear in Perfil and in the public profile.
 - Tapping a player with an account on the global leaderboard opens the public profile (`src/ui/player-card.ts`, `GET /api/players/:tag`): record, runs, first month, rank and shown medals. Keep it in step with the privacy policy (`privacy/index.html`).
-- New item: entry in `src/ui/rewards.ts` or `avatars.ts` (plus `.reward-<id>` / `.card-<id>` in `css/styles.css`) and the same id in the API's `server/catalog.js`. `points` must match on both sides.
+- Items created in the panel arrive as images: `src/core/catalog.ts` reads and checks the list, and keeps the last copy. An id it does not know counts as none.
+- Store (`src/ui/store.ts`): only on the website (`HAS_STORE`). The Android app may mention it in text, never with a link, a price or a button: Google Play forbids leading to an outside payment.
+- Own avatar (`avatar-propio`): `src/core/photo.ts` crops the image and the API sends it to the panel. Nobody else sees it until it is approved there. Others can report it from the public profile.
+- New item in the code: entry in `src/ui/rewards.ts` or `avatars.ts` (plus `.reward-<id>` / `.card-<id>` in `css/styles.css`) and the same id in the API's `server/catalog.js`. `points` must match on both sides.
 - Quality (1 normal blue, 2 élite purple, 3 legendario gold) is shown only by the border in the picker. Legendary items are animated, and so are the frames marked `animated` (both Sage and Wing); on the leaderboard, card backgrounds move only in the top 3.
 - Frames of the tester groups are given with codes, but the UI says they come from an event: `founder` (purple) and `founder2` (green) are both called Sage, 15 each; `wing` Wing has both colors, 3 in total. `pioneer` belongs to the first 50 players, worked out by the API; the UI calls it an event too.
 - Locked items can be previewed on the Perfil card. The preview is never saved or sent.

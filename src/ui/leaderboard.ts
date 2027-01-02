@@ -1,7 +1,8 @@
 import type { LeaderboardEntry, RewardRef } from '../core/types.js';
 import { API_BASE, DEFAULT_NAME, account } from '../core/account.js';
 import { formatScore } from '../core/constants.js';
-import { cardBackground, framedShip, rewardClass, rewardTitle } from './rewards.js';
+import { escapeHtml } from './html.js';
+import { cardBackground, framedShip, playerPhoto, rewardClass, rewardTitle } from './rewards.js';
 
 const LEADERBOARD_TIMEOUT_MS = 4000;
 let cachedGlobal: { entries: LeaderboardEntry[]; at: number } | null = null;
@@ -74,12 +75,6 @@ export function submitGlobalScoreAsync(name: string, score: number, designId: st
     .finally(cancel);
 }
 
-function escapeHtml(str: string): string {
-  const d = document.createElement('div');
-  d.textContent = str;
-  return d.innerHTML;
-}
-
 /** Quién es el jugador en la lista: su nombre con el puntaje de la partida actual o su récord. */
 export interface Me {
   name: string;
@@ -90,6 +85,7 @@ export interface Me {
   tag?: string;
   reward?: RewardRef;
   avatar?: string;
+  avatarImage?: string | null;
   card?: string;
 }
 
@@ -132,7 +128,7 @@ function renderRows(container: HTMLElement, entries: LeaderboardEntry[], me: Me,
     const [open, close] = onPlayer && entry.tag ? [`button data-i="${i}" aria-haspopup="dialog"`, 'button'] : ['div', 'div'];
     return `<${open} class="${cls}">${cardBackground(entry.card)}
       <span class="lb-rank">${rank}</span>
-      ${framedShip(entry.designId ?? '', entry.color || '#22d3ee', entry.reward, entry.avatar)}
+      ${framedShip(entry.designId ?? '', entry.color || '#22d3ee', entry.reward, entry.avatar, playerPhoto(entry))}
       <span class="lb-who"><span class="lb-name">${escapeHtml(entry.name)}</span>${details ? `<small>${escapeHtml(details)}</small>` : ''}</span>
       <span class="lb-score">${formatScore(entry.score)}</span>
     </${close}>`;
@@ -180,7 +176,7 @@ function withCurrentEntry(entries: LeaderboardEntry[], me: Me, limit: number = I
     }
     data.push({
       name: me.name, score: me.score, designId: me.designId, color: me.color, date: Date.now(), isMe: true,
-      tag: me.tag, reward: me.reward, avatar: me.avatar, card: me.card,
+      tag: me.tag, reward: me.reward, avatar: me.avatar, avatarImage: me.avatarImage, card: me.card,
     });
     data.sort((a, b) => b.score - a.score);
     if (data.length > 100) data.pop();

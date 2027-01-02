@@ -3,11 +3,17 @@
 // La API guarda quién tiene cada uno; aquí solo su aspecto.
 // Para agregar otro: una entrada aquí, su color o fondo en
 // styles.css (`.reward-<id>`, `.card-<id>`) y su id en la API.
+// Los que se agregan desde el panel llegan como imagen: core/catalog.ts.
 // =====================================================
-import { avatarImage } from './avatars.js';
+import { Capacitor } from '@capacitor/core';
+import { CUSTOM_AVATAR, type Slot } from '../core/account.js';
+import { panelImage, remoteItem, remoteItems } from '../core/catalog.js';
+import { AVATARS, avatarImage } from './avatars.js';
+import { escapeHtml } from './html.js';
 import { formatScore } from '../core/constants.js';
-import { shine } from './shine.js';
+import { shine, svgUrl } from './shine.js';
 import type { RewardRef } from '../core/types.js';
+import { getDesignPreview } from '../entities/player-render.js';
 
 /** 1 normal, 2 élite, 3 legendario. */
 export type Quality = 1 | 2 | 3;
@@ -20,6 +26,8 @@ export interface Item {
   points?: number;
   /** Viene de un evento: qué decirle a quien no lo tiene. */
   event?: string;
+  /** Dibujo de los que vienen del panel. */
+  image?: string;
 }
 
 interface FrameLook extends Item {
@@ -27,8 +35,8 @@ interface FrameLook extends Item {
   animated?: boolean;
   /** Tamaño de la serie en los numerados: "Sage 03/15". */
   total?: number;
-  /** Interior de un SVG de 48×48; el avatar ocupa el centro. */
-  frame: string;
+  /** Interior de un SVG de 48×48; el avatar ocupa el centro. Los del panel usan `image`. */
+  frame?: string;
 }
 
 const EVENT = 'Se consigue en un evento';
@@ -129,7 +137,31 @@ export function requirement(item: Item): string {
   return item.event ?? '';
 }
 
-const look = (reward?: RewardRef | null): FrameLook | null => own(FRAMES, reward?.id);
+/** La tienda solo existe en la web. Google Play prohíbe llevar de la app a un pago externo: ahí solo se menciona. */
+export const HAS_STORE = !Capacitor.isNativePlatform();
+
+const remote = (slot: Slot, id?: string | null): Item | null => {
+  const item = remoteItem(id);
+  return item?.slot === slot ? {
+    name: item.name, quality: item.quality, image: item.image, points: item.points || undefined,
+    event: item.points !== null ? undefined : HAS_STORE ? 'Está en la tienda' : 'Disponible en la tienda de nuestro sitio web',
+  } : null;
+};
+
+const ITEMS: Record<Slot, Record<string, Item>> = { frame: FRAMES, avatar: AVATARS, card: CARDS };
+
+export const findItem = (slot: Slot, id?: string | null): Item | null => own(ITEMS[slot], id) ?? remote(slot, id);
+
+/** De qué tipo es un artículo, si esta versión lo conoce. */
+export const findSlot = (id: string): Slot | null => (Object.keys(ITEMS) as Slot[]).find((slot) => findItem(slot, id)) ?? null;
+
+/** Lo que un jugador puede ver. Lo que no se gana ni está a la venta solo aparece a quien lo tiene. */
+export const itemsOf = (slot: Slot, owned: string[]): string[] => [
+  ...Object.keys(ITEMS[slot]),
+  ...remoteItems().filter((i) => i.slot === slot && (i.points !== null || i.store || owned.includes(i.id))).map((i) => i.id),
+];
+
+const look = (reward?: RewardRef | null): FrameLook | null => own(FRAMES, reward?.id) ?? remote('frame', reward?.id);
 
 export function rewardTitle(reward?: RewardRef | null): string {
   const r = look(reward);
@@ -139,19 +171,44 @@ export function rewardTitle(reward?: RewardRef | null): string {
   return r.total ? `${r.name} ${n}/${r.total}` : `${r.name} ${n}`;
 }
 
-export const rewardClass = (reward?: RewardRef | null): string => (look(reward) ? `reward-${reward!.id}` : '');
+export const rewardClass = (reward?: RewardRef | null): string => {
+  const r = look(reward);
+  return !r ? '' : r.image ? `reward-quality-${r.quality}` : `reward-${reward!.id}`;
+};
 
 /** Solo los trazos del marco, para que el brillo no pinte el avatar. */
 const strokes = (frame: string): string => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 60 60" fill="none" stroke="#000" stroke-width="2">'
   + `${frame.replace(/class="plate"/g, 'opacity="0"').replace(/class="solid"/g, 'fill="#000" stroke="none"').replace(/class="thin"/g, 'stroke-width="1" opacity=".5"')}</svg>`;
 
-/** El avatar (o la nave, si no eligió uno) con su marco, si tiene. */
-export function framedShip(designId: string, color: string, reward?: RewardRef | null, avatar?: string | null): string {
+/** La imagen que subió un jugador, si la usa y es del panel. */
+export const playerPhoto = (who: { avatar?: string | null; avatarImage?: string | null }): string | null =>
+  (who.avatar === CUSTOM_AVATAR ? panelImage(who.avatarImage, 'avatares') : null);
+
+/** El avatar (o la nave, si no eligió uno) con su marco, si tiene. `photo`: la imagen que subió. */
+export function framedShip(designId: string, color: string, reward?: RewardRef | null, avatar?: string | null, photo?: string | null): string {
   const r = look(reward);
   const animated = r?.animated || r?.quality === 3;
-  const frame = r ? `<svg viewBox="0 0 48 48" aria-hidden="true">${r.frame}</svg>${animated ? shine(strokes(r.frame)) : ''}` : '';
-  return `<span class="ship-frame ${rewardClass(reward)}${animated ? ' animated' : ''}">${frame}${avatarImage(avatar, designId, color)}</span>`;
+  const art = !r ? '' : r.image ? `<img class="frame" src="${escapeHtml(r.image)}" alt="">` : `<svg viewBox="0 0 48 48" aria-hidden="true">${r.frame}</svg>`;
+  const frame = r && animated ? art + shine(r.image ?? svgUrl(strokes(r.frame!))) : art;
+  return `<span class="ship-frame ${rewardClass(reward)}${animated ? ' animated' : ''}">${frame}${avatarImage(avatar, designId, color, photo)}</span>`;
+}
+
+/** Una imagen del panel que no cargó: la nave en lugar del avatar, o sin marco. */
+export function replaceBroken(target: EventTarget | null): void {
+  if (!(target instanceof HTMLImageElement) || !target.matches('.ship-frame img')) return;
+  if (target.matches('.photo')) {
+    target.outerHTML = getDesignPreview(target.dataset.design ?? '', target.dataset.color ?? '');
+  } else if (target.matches('.frame')) {
+    target.parentElement!.querySelector('.shine')?.remove();
+    target.parentElement!.classList.remove('animated');
+    target.remove();
+  }
 }
 
 /** Fondo de la tarjeta del perfil o del renglón. Va como primer hijo de un elemento `.has-card`. */
-export const cardBackground = (card?: string | null): string => (own(CARDS, card) ? `<span class="card-bg card-${card}" aria-hidden="true"><i></i><i></i></span>` : '');
+export function cardBackground(card?: string | null): string {
+  const item = findItem('card', card);
+  if (!item) return '';
+  return item.image ? `<span class="card-bg" aria-hidden="true"><i style="background:url('${escapeHtml(item.image)}') 50% / cover"></i></span>`
+    : `<span class="card-bg card-${card}" aria-hidden="true"><i></i><i></i></span>`;
+}

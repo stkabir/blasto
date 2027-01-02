@@ -12,6 +12,7 @@ const PATHS: Record<string, string> = {
   exit: '<path d="M10 4H4v16h6M9 12h11M16 8l4 4-4 4"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3-6 8-6s8 2 8 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  store: '<path d="M5 8h14l-1 12H6zM9 8V7a3 3 0 0 1 6 0v1"/>',
   check: '<path d="M5 12.5l5 5L19 7"/>',
   lock: '<path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/>',
 };

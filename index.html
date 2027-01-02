@@ -97,6 +97,7 @@
                 <button id="profile-btn" class="name-chip" aria-label="Perfil">
                     <span data-icon="user"></span><span id="start-name-display">Jugador 1</span>
                 </button>
+                <button id="store-btn" class="icon-btn hidden" aria-label="Tienda" data-icon="store"></button>
                 <button id="leaderboard-btn" class="icon-btn" aria-label="Clasificación" data-icon="trophy"></button>
                 <button id="settings-btn" class="icon-btn" aria-label="Ajustes" data-icon="settings"></button>
             </div>
@@ -172,6 +173,15 @@
                     <button id="look-tab-card" class="lb-tab" role="tab" aria-controls="look-list" data-slot="card">Fondo</button>
                 </div>
                 <div id="look-list" class="pick-grid" role="radiogroup" aria-labelledby="looks-title"></div>
+                <button id="look-store" class="plain-btn strong hidden">Ver en la tienda</button>
+                <div id="photo-tools" class="hidden">
+                    <p id="photo-status" class="hint" role="status"></p>
+                    <input type="file" id="photo-file" class="hidden" accept="image/*" aria-label="Tu imagen">
+                    <div class="btn-pair">
+                        <button id="photo-btn" class="plain-btn strong"></button>
+                        <button id="photo-remove" class="plain-btn">Quitar imagen</button>
+                    </div>
+                </div>
                 </section>
                 <button id="redeem-btn" class="plain-btn strong">Canjear código</button>
                 <section id="profile-access">
@@ -194,6 +204,19 @@
                 <button id="signin-btn" class="plain-btn"></button>
                 <button id="erase-btn" class="plain-btn danger">Borrar datos de Blasto</button>
                 <button id="delete-btn" class="plain-btn danger">Borrar cuenta</button>
+            </div>
+        </div>
+
+        <div id="store-screen" class="ui page hidden" role="dialog" aria-modal="true" aria-labelledby="store-title">
+            <header class="page-head">
+                <button id="store-back" class="icon-btn" aria-label="Volver" data-icon="prev"></button>
+                <h2 id="store-title">Tienda</h2>
+            </header>
+            <div class="page-body">
+                <p id="store-note" class="hint" role="status"></p>
+                <button id="store-retry" class="plain-btn strong hidden">Intentar de nuevo</button>
+                <ul id="store-list"></ul>
+                <p id="store-foot" class="hint hidden">Pagas en Mercado Pago, en pesos mexicanos. Lo que compres queda en tu cuenta y también lo usas en la app de Android.</p>
             </div>
         </div>
 
@@ -257,6 +280,10 @@
                     </div>
                     <div id="player-rank" class="profile-rank"></div>
                     <dl id="player-stats" class="profile-stats"></dl>
+                </div>
+                <div id="player-photo" class="hidden">
+                    <img id="player-photo-img" alt="Imagen que subió este jugador">
+                    <button id="player-report" class="text-btn">Reportar imagen</button>
                 </div>
                 <div id="player-medals" class="medal-slots"></div>
                 <p id="player-note" class="hint" role="status"></p>
