@@ -8,7 +8,7 @@ import { AsteroidManager } from './entities/asteroid.js';
 import { BossManager } from './entities/boss.js';
 import { PowerUpManager } from './entities/powerup.js';
 import { soundManager } from './systems/audio.js';
-import { createBackgroundState, updateBackground, drawBackground, BACKGROUNDS, type BackgroundState } from './background.js';
+import { createBackgroundState, updateBackground, drawBackground, type BackgroundState } from './background.js';
 import {
   createEffectsState,
   addTrailParticle,
@@ -37,6 +37,7 @@ import { saveLocalScore, renderLocalLeaderboard, renderGlobalLeaderboard, render
 import { selectDesign, selectColor, SettingsLists, type CustomizationState } from './ui/customization.js';
 import { Screens } from './ui/screens.js';
 import { ProfileScreen } from './ui/profile.js';
+import { PlayerSheet } from './ui/player-card.js';
 import { WelcomeSheet } from './ui/welcome.js';
 import { DEFAULT_NAME, account, cleanName } from './core/account.js';
 import { drawRocket, drawFreezeVignette } from './entities/powerup-render.js';
@@ -105,7 +106,10 @@ class Game {
   /** Cámara lenta breve al derrotar un jefe (performance.now() hasta cuando dura). */
   slowMoUntil = 0;
   profiler = new PerformanceProfiler();
-  frameCount = 0;
+  /** Cuadros de la pantalla desde el último dibujo. */
+  private framesSinceDraw = 0;
+  /** La partida avanzó (o el canvas se borró) desde el último dibujo. */
+  private dirty = true;
 
   constructor() {
     this.canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -200,6 +204,7 @@ class Game {
 
   resize(): void {
     fitCanvas(this.canvas, this.profiler.getSettings().maxDpr);
+    this.dirty = true;
     // Cambiar el tamaño borra el canvas; en pausa nadie más lo repinta.
     if (this.state === 'paused' || this.state === 'countdown') this.draw();
   }
@@ -303,9 +308,13 @@ class Game {
       },
     });
     for (const tab of tabs) on(tab.id, () => showTab(tab));
+    const playerSheet = new PlayerSheet(s);
     on('leaderboard-btn', () => {
       renderLocalLeaderboard($('lb-local-list'), this.me());
-      renderGlobalLeaderboard($('lb-global-list'), this.me());
+      void renderGlobalLeaderboard($('lb-global-list'), this.me(), (entry) => {
+        soundManager.play('menu_click');
+        void playerSheet.open(entry);
+      });
       showTab(tabs[0]);
       s.open('leaderboard');
     });
@@ -971,11 +980,7 @@ class Game {
     this.ctx.save();
     this.ctx.translate(offsetX, offsetY);
 
-    const theme = BACKGROUNDS.find(b => b.id === this.customization.background) ?? BACKGROUNDS[0];
-    this.ctx.fillStyle = theme.base;
-    this.ctx.fillRect(-10, -10, getScreenWidth() + 20, getScreenHeight() + 20);
-
-    drawBackground(this.ctx, this.background, this.customization.background);
+    drawBackground(this.ctx, this.background, this.customization.background, offsetX !== 0 || offsetY !== 0);
     drawSpeedLines(this.ctx, this.effects);
     drawTrail(this.ctx, this.effects);
 
@@ -1050,7 +1055,7 @@ class Game {
   loop(timestamp: number): void {
     const frameDt = (timestamp - this.lastTime) / 1000;
     this.lastTime = timestamp;
-    this.frameCount++;
+    this.framesSinceDraw++;
 
     const settings = this.profiler.getSettings();
     if (getQualityTier() !== this.profiler.tier) {
@@ -1074,15 +1079,19 @@ class Game {
       this.update((GAME_CONFIG.stepMs / 1000) * timeScale);
       this.acc -= GAME_CONFIG.stepMs;
       steps++;
+      this.dirty = true;
     }
     if (steps === 5) this.acc = 0;
 
-    // Frame skip para ahorrar batería en gama baja (30 fps efectivos).
+    // La partida avanza a 60 pasos por segundo: en pantallas de 90 o 120 Hz, los cuadros
+    // sin un paso nuevo repetirían la misma imagen y no se dibujan.
+    // En gama baja se dibuja uno de cada dos cuadros (30 fps efectivos a 60 Hz).
     // En pausa el canvas conserva la última imagen: no se vuelve a dibujar.
     const frozen = this.state === 'paused' || this.state === 'countdown';
-    const shouldRender = !frozen && (settings.targetFps === 60 || this.frameCount % 2 === 0);
-    if (shouldRender) {
-      this.profiler.recordFrame(frameDt * 1000);
+    if (!frozen) this.profiler.recordFrame(frameDt * 1000);
+    if (!frozen && this.dirty && (settings.targetFps === 60 || this.framesSinceDraw >= 2)) {
+      this.dirty = false;
+      this.framesSinceDraw = 0;
       this.draw();
     }
     // La nave del menú siempre va a la frecuencia de la pantalla, también en gama baja.

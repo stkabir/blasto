@@ -4,6 +4,7 @@
 // récord y recompensas, en la API de Blasto.
 // El código secreto es la única llave. El #ID no da acceso.
 // =====================================================
+import type { RewardRef } from './types.js';
 
 // ?api=local usa las API del propio equipo. Solo acepta ese valor: una dirección
 // libre en el enlace permitiría mandar el código secreto a otro servidor.
@@ -54,6 +55,22 @@ interface GameData {
   medals: ({ id: string } & Progress)[];
   /** Las de cada lugar del perfil (null = vacío), o null si nunca eligió. */
   shownMedals: (string | null)[] | null;
+}
+
+/** Lo que cualquiera puede ver de un jugador. */
+export interface PublicPlayer {
+  tag: string;
+  name: string;
+  best: number;
+  runs: number;
+  since: string;
+  reward: RewardRef | null;
+  avatar: string | null;
+  card: string | null;
+  /** Nivel del rango; 0 = todavía ninguno. */
+  rank: number;
+  /** Solo las que muestra, en orden. */
+  medals: { id: string; level: number }[];
 }
 
 export type Slot = 'frame' | 'avatar' | 'card';
@@ -125,6 +142,11 @@ class AccountStore {
   /** ¿Otra cuenta de Blasto usa ese nombre? Sin conexión no se sabe y no estorba. */
   async nameTaken(name: string): Promise<boolean> {
     return (await this.game<{ exists: boolean }>('GET', `/players/exists?name=${encodeURIComponent(name)}`)).data?.exists === true;
+  }
+
+  /** Perfil público de otro jugador. Va sin el código secreto: no hace falta. */
+  viewPlayer(tag: string): Promise<Reply<{ player: PublicPlayer }>> {
+    return this.request(API_BASE, 'GET', `/players/${encodeURIComponent(tag)}`, undefined, null);
   }
 
   /** Crea la cuenta porque el jugador lo pidió, y la deja activa en Blasto. */

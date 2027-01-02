@@ -80,9 +80,16 @@ export function updateBackground(state: BackgroundState, dt: number, isPlaying: 
   }
 }
 
-/** El color base ya está pintado: mientras carga la imagen del tema se ven solo las estrellas. */
-export function drawBackground(ctx: CanvasRenderingContext2D, state: BackgroundState, themeId: string): void {
+/**
+ * Mientras carga la imagen del tema se ven el color base y las estrellas. Después la imagen, que es
+ * opaca, tapa todo: el color solo hace falta si la sacudida (`shaking`) descubre los bordes.
+ */
+export function drawBackground(ctx: CanvasRenderingContext2D, state: BackgroundState, themeId: string, shaking: boolean): void {
   const quality = getQualitySettings();
+  if (shaking || !getSheet(`bg/${themeId}`)) {
+    ctx.fillStyle = (BACKGROUNDS.find((b) => b.id === themeId) ?? BACKGROUNDS[0]).base;
+    ctx.fillRect(-10, -10, getScreenWidth() + 20, getScreenHeight() + 20);
+  }
   drawSky(ctx, state, themeId, getScreenWidth(), getScreenHeight(), quality.distantBodies);
   drawStars(ctx, state, state.stars, themeId, quality.starCount);
 }

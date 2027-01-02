@@ -5,6 +5,8 @@ export class SpatialGrid {
   private cols: number;
   private rows: number;
   private cells: Asteroid[][];
+  /** Número de la consulta en curso. */
+  private stamp: number = 0;
 
   constructor(width: number, height: number, cellSize: number = 120) {
     this.cellSize = cellSize;
@@ -58,14 +60,15 @@ export class SpatialGrid {
    */
   query(x: number, y: number, radius: number, callback: (a: Asteroid) => boolean): void {
     const { minCol, maxCol, minRow, maxRow } = this.cellIndex(x, y, radius);
-    const seen = new Set<Asteroid>();
+    // Cada consulta marca lo que ya revisó: crear un Set por bala llenaba la memoria de basura.
+    const stamp = ++this.stamp;
     for (let r = minRow; r <= maxRow; r++) {
       for (let c = minCol; c <= maxCol; c++) {
         const cell = this.cells[r * this.cols + c];
         for (let i = 0; i < cell.length; i++) {
           const a = cell[i];
-          if (!seen.has(a)) {
-            seen.add(a);
+          if (a.gridStamp !== stamp) {
+            a.gridStamp = stamp;
             if (callback(a)) return;
           }
         }

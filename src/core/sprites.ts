@@ -57,16 +57,18 @@ export function dropSheets(prefix: string, keep: string[] = []): void {
 export async function preloadCore(shipId: string, skyId: string): Promise<void> {
   const list = [
     'sprites/ship-thumbs', 'sprites/shots', 'sprites/powerups',
-    ...Object.keys(ROCK_SPRITES).map(rockPath),
-    ...Object.keys(BOSS_SPRITES).map(bossPath),
+    ...ROCK_PATHS.values(),
+    ...BOSS_PATHS.values(),
   ];
   if (SHIP_SPRITES[shipId]) list.push(`sprites/ship-${shipId}`);
   if (SKY_SPRITES[skyId]) list.push(`bg/${skyId}`);
   await Promise.all(list.map(loadSheet));
 }
 
-const rockPath = (type: string) => `sprites/rock-${type.toLowerCase()}`;
-const bossPath = (id: string) => `sprites/boss-${id.replace('_', '-')}`;
+// Ya armadas: se piden varias veces por cuadro.
+const paths = (ids: string[], path: (id: string) => string) => new Map(ids.map((id) => [id, path(id)]));
+const ROCK_PATHS = paths(Object.keys(ROCK_SPRITES), (type) => `sprites/rock-${type.toLowerCase()}`);
+const BOSS_PATHS = paths(Object.keys(BOSS_SPRITES), (id) => `sprites/boss-${id.replace('_', '-')}`);
 
 // ---------------- Teñido ----------------
 
@@ -232,7 +234,7 @@ export function drawRockShade(ctx: CanvasRenderingContext2D, r: number): void {
 
 /** Roca centrada en 0,0. `health` 1..0 elige el estado de daño; `flash` 0..1 destello de impacto. */
 export function drawRock(ctx: CanvasRenderingContext2D, type: string, variant: number, r: number, rotation: number, health: number, flash: number): void {
-  const sheet = getSheet(rockPath(type));
+  const sheet = getSheet(ROCK_PATHS.get(type)!);
   if (!sheet) return;
   const S = ROCK_SPRITES[type].size;
   const d = Math.min(ROCK_DAMAGE - 1, Math.floor((1 - health) * ROCK_DAMAGE));
@@ -256,7 +258,7 @@ export function drawRock(ctx: CanvasRenderingContext2D, type: string, variant: n
  * `glow` es la fuerza de las luces (más de 1 = FURIA) y `flash` 0..1 el destello de impacto.
  */
 export function drawBossPart(ctx: CanvasRenderingContext2D, id: string, frame: number, unit: number, glow: number, flash: number): void {
-  const sheet = getSheet(bossPath(id));
+  const sheet = getSheet(BOSS_PATHS.get(id)!);
   if (!sheet) return;
   const { size: S, half, cols, rows } = BOSS_SPRITES[id];
   const sx = (frame % cols) * S;

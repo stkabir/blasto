@@ -282,10 +282,14 @@ export function drawPlayerBullets(ctx: CanvasRenderingContext2D, bullets: Player
     const k = b.radius < 8 ? 0.8 : 1;
     // La posición desfasa la animación para que no parpadeen todos a la vez.
     const f = (step + (Math.floor(b.y / 17) & 7)) % SHOT_FRAMES;
-    const angle = Math.atan2(b.vy, b.vx) + Math.PI / 2;
+    if (b.vx === 0) {
+      // La mayoría sube derecho: sin girar no hace falta guardar el contexto.
+      ctx.drawImage(strip, f * 80 + 40 - hw * 2, 0, hw * 4, len * 2, b.x - hw * k, b.y - SHOT_TIP * k, hw * 2 * k, len * k);
+      continue;
+    }
     ctx.save();
     ctx.translate(b.x, b.y);
-    if (angle !== 0) ctx.rotate(angle);
+    ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2);
     if (b.triple && glow) drawGlow(ctx, 0, 0, 13, TRIPLE_COLOR, 0.6);
     ctx.drawImage(strip, f * 80 + 40 - hw * 2, 0, hw * 4, len * 2, -hw * k, -SHOT_TIP * k, hw * 2 * k, len * k);
     ctx.restore();

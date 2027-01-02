@@ -1,7 +1,7 @@
 # Blasto - Agent Instructions
 
 ## Project Overview
-Blasto (v2.1.1) is a vertical arcade shooter built with TypeScript + HTML5 Canvas 2D. Ships, enemies, power-ups, shots and backgrounds are pre-rendered 3D sprites (baked with Three.js, drawn with `drawImage`). ES modules bundled with esbuild. Web (blasto.pro) + Android (Capacitor 8).
+Blasto (v2.2.2) is a vertical arcade shooter built with TypeScript + HTML5 Canvas 2D. Ships, enemies, power-ups, shots and backgrounds are pre-rendered 3D sprites (baked with Three.js, drawn with `drawImage`). ES modules bundled with esbuild. Web (blasto.pro) + Android (Capacitor 8).
 
 ## Project Structure
 
@@ -38,6 +38,7 @@ src/
     screens.ts            - Screen stack: only the top one takes input; Escape / Android Back close it
     hangar.ts             - Start screen: ship turntable, swipe, color picker
     profile.ts            - Perfil screen: card, medals, frame/avatar/card pickers, redeem codes, secret code, delete account
+    player-card.ts        - Public profile sheet of another player, and the card pieces it shares with Perfil
     welcome.ts            - Welcome sheet: create the account, sign in or play without one
     rewards.ts            - Look and quality of each frame (+ title) and card background; owners live in the API
     avatars.ts            - Avatars, composed from the boss and power-up sheets
@@ -70,8 +71,9 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - App ID `pro.blasto.game`, portrait, fullscreen immersive, screen kept on.
 - JDK 21 + Android SDK (`android/local.properties`).
 - Release signing: `android/app/blasto-release.jks` + `android/app/release-signing.properties` (never commit).
+- R8 shrinks code and resources together (`android.r8.optimizedResourceShrinking` in `gradle.properties`). AGP 9 does it by default but needs Capacitor 9, which raises minSdk to 26.
 - Build: `pnpm run build` → `pnpm exec cap sync android` → `cd android && .\gradlew assembleRelease` (APK) / `bundleRelease` (AAB).
-- Full procedure in `RELEASE.md`. Current: versionName 2.1.1, versionCode 17.
+- Full procedure in `RELEASE.md`. Current: versionName 2.2.2, versionCode 18.
 
 ## Game Balance (details in `BALANCE.md`)
 
@@ -143,6 +145,7 @@ build.js                  - esbuild build (dev + prod bundles, copies to www/)
 - Pre-rendered 3D sprites; rules in `tools/sprites/ART.md`. Light comes from the top left. Glows use cached additive sprites (`src/systems/glow.ts`), no per-frame `shadowBlur`. Glows/particles are reduced on the low quality tier.
 - Ships have three layers: `base`, `paint` (tinted with the player color) and `glow` (tinted, additive). 9 bank frames.
 - `SHIP_SCALE` (1.5) sizes the model and `SHIP_ZOOM` (1.3) enlarges the ship in play with its flames, shield, cannons and orbiting crystal. The collision radius stays at 18.
+- The simulation runs at 60 steps/s. `Game.loop()` draws only when a step ran, so 90/120 Hz screens do not repaint the same image. Anything that changes the canvas outside a step must set `dirty`.
 - Canvas buffer = CSS size × device pixel ratio, capped by quality tier (high 2, medium 1.5, low 1). Game logic uses CSS px.
 - `preloadCore()` loads what a run needs during the splash; on failure the splash offers "Reintentar".
 
@@ -190,7 +193,8 @@ Default/fallback design: `wing` (`DEFAULT_DESIGN_ID`). Unknown ids (localStorage
 - Public `#TAG` (4 chars) identifies it; the secret code (`XXXX-XXXX-XXXX`) is the only key and opens it on other devices. Changing the code signs out the others.
 - "Borrar datos de Blasto" (`eraseGame`) erases this game only; "Borrar cuenta" (`remove`) erases every game. Calling the Blasto API marks the account as active here, so `refresh()` skips it when it is not active.
 - `account.startRun()` opens a run on the server, which checks the score against the elapsed time. Offline runs submit without `runId` and stay unverified. The `runId` is kept in `blasto_savedGame`.
-- The player picks a frame, an avatar and a card background (`account.setLook`). The leaderboard shows all three; rank and medals appear only in Perfil.
+- The player picks a frame, an avatar and a card background (`account.setLook`). The leaderboard shows all three; rank and medals appear in Perfil and in the public profile.
+- Tapping a player with an account on the global leaderboard opens the public profile (`src/ui/player-card.ts`, `GET /api/players/:tag`): record, runs, first month, rank and shown medals. Keep it in step with the privacy policy (`privacy/index.html`).
 - New item: entry in `src/ui/rewards.ts` or `avatars.ts` (plus `.reward-<id>` / `.card-<id>` in `css/styles.css`) and the same id in the API's `server/catalog.js`. `points` must match on both sides.
 - Quality (1 normal blue, 2 élite purple, 3 legendario gold) is shown only by the border in the picker. Legendary items are animated, and so are the frames marked `animated` (both Sage and Wing); on the leaderboard, card backgrounds move only in the top 3.
 - Frames of the tester groups are given with codes, but the UI says they come from an event: `founder` (purple) and `founder2` (green) are both called Sage, 15 each; `wing` Wing has both colors, 3 in total. `pioneer` belongs to the first 50 players, worked out by the API; the UI calls it an event too.

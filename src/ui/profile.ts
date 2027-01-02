@@ -10,7 +10,7 @@ import { AVATARS } from './avatars.js';
 import { icon } from './icons.js';
 import { LEVELS } from './medals.js';
 import { Medals } from './medals-screen.js';
-import { rankImage } from './ranks.js';
+import { monthYear, rankHtml, statsHtml, type Stat } from './player-card.js';
 import { CARDS, FRAMES, QUALITIES, cardBackground, framedShip, requirement, rewardTitle, type Item } from './rewards.js';
 import { bindRadioKeys, checkRadio, type Screens } from './screens.js';
 
@@ -34,8 +34,6 @@ const LOOKS: Record<Slot, { none: string; items: Record<string, Item> }> = {
   avatar: { none: 'Tu nave', items: AVATARS },
   card: { none: 'Liso', items: CARDS },
 };
-
-const monthYear = (date: string) => new Date(date).toLocaleDateString('es-MX', { month: 'short', year: 'numeric' });
 
 export interface ProfileHost {
   ship: () => { design: string; color: string };
@@ -202,14 +200,14 @@ export class ProfileScreen {
     $('profile-tag').textContent = p ? `#${p.tag}` : '';
 
     const rank = p?.rank;
-    $('profile-rank').innerHTML = rank?.level ? `${rankImage(rank.level)}<small>${LEVELS[Math.min(rank.level, LEVELS.length) - 1].name}</small>` : '';
-    const stats: [string, string][] = [['Récord', formatScore(Math.max(p?.best ?? 0, this.host.best()))]];
+    $('profile-rank').innerHTML = rankHtml(rank?.level ?? 0);
+    const stats: Stat[] = [['Récord', formatScore(Math.max(p?.best ?? 0, this.host.best()))]];
     if (p) stats.push(['Partidas', formatScore(p.runs)]);
     if (p?.since) stats.push(['Desde', monthYear(p.since)]);
     if (rank && rank.level < Math.min(rank.levels.length, LEVELS.length)) {
       stats.push([`Para ${LEVELS[rank.level].name}`, formatScore(rank.levels[rank.level])]);
     }
-    $('profile-stats').innerHTML = stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+    $('profile-stats').innerHTML = statsHtml(stats);
   }
 
   /** Qué se está probando y qué falta para tenerlo. */

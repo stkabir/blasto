@@ -107,38 +107,51 @@ function message(container: HTMLElement, text: string): void {
   container.innerHTML = `<p class="lb-empty">${text}</p>`;
 }
 
-/** `from` es la posición (desde 0) de la primera entrada dentro de la tabla completa. */
-function renderRows(container: HTMLElement, entries: LeaderboardEntry[], me: Me, from: number = 0, mine = isMine): void {
+interface RowOptions {
+  /** Posición (desde 0) de la primera entrada dentro de la tabla completa. */
+  from?: number;
+  mine?: (e: LeaderboardEntry, me: Me) => boolean;
+  /** Abre el perfil de un jugador. Solo se puede tocar a quien tiene cuenta. */
+  onPlayer?: (e: LeaderboardEntry) => void;
+}
+
+function renderRows(container: HTMLElement, entries: LeaderboardEntry[], me: Me, { from = 0, mine = isMine, onPlayer }: RowOptions = {}): void {
+  container.onclick = onPlayer ? (e) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>('button[data-i]');
+    if (row) onPlayer(entries[Number(row.dataset.i)]);
+  } : null;
   if (entries.length === 0) {
     message(container, 'Todavía no hay puntajes. Juega una partida para estrenar la tabla.');
     return;
   }
-  container.innerHTML = entries.map((entry, i) => {
+  const hint = onPlayer && entries.some((e) => e.tag) ? '<p class="lb-hint">Toca a un jugador para ver su perfil.</p>' : '';
+  container.innerHTML = hint + entries.map((entry, i) => {
     const rank = from + i + 1;
     const cls = `lb-row has-card${rank <= 3 ? ` rank-${rank}` : ''}${mine(entry, me) ? ' current' : ''} ${rewardClass(entry.reward)}`;
     const details = [rewardTitle(entry.reward), entry.tag ? `#${entry.tag}` : ''].filter(Boolean).join(' · ');
-    return `<div class="${cls}">${cardBackground(entry.card)}
+    const [open, close] = onPlayer && entry.tag ? [`button data-i="${i}" aria-haspopup="dialog"`, 'button'] : ['div', 'div'];
+    return `<${open} class="${cls}">${cardBackground(entry.card)}
       <span class="lb-rank">${rank}</span>
       ${framedShip(entry.designId ?? '', entry.color || '#22d3ee', entry.reward, entry.avatar)}
       <span class="lb-who"><span class="lb-name">${escapeHtml(entry.name)}</span>${details ? `<small>${escapeHtml(details)}</small>` : ''}</span>
       <span class="lb-score">${formatScore(entry.score)}</span>
-    </div>`;
+    </${close}>`;
   }).join('');
 }
 
 export function renderLocalLeaderboard(container: HTMLElement, me: Me): void {
   // Aquí casi todo es del mismo jugador: solo resalta su última partida y su récord.
-  renderRows(container, getLocalLeaderboard(), me, 0, (e) => e.name === me.name && (e.score === me.score || e.score === me.best));
+  renderRows(container, getLocalLeaderboard(), me, { mine: (e) => e.name === me.name && (e.score === me.score || e.score === me.best) });
 }
 
-export async function renderGlobalLeaderboard(container: HTMLElement, me: Me): Promise<void> {
+export async function renderGlobalLeaderboard(container: HTMLElement, me: Me, onPlayer: (e: LeaderboardEntry) => void): Promise<void> {
   if (!cachedGlobal) message(container, 'Cargando…');
   const data = await fetchGlobalLeaderboard();
   if (!data) {
     message(container, 'No hay conexión con la clasificación global. Intenta más tarde.');
     return;
   }
-  renderRows(container, withCurrentEntry(data, me, GLOBAL_PER_PLAYER), me);
+  renderRows(container, withCurrentEntry(data, me, GLOBAL_PER_PLAYER), me, { onPlayer });
 }
 
 /** Tres renglones de la tabla global: el del jugador y sus vecinos. */
@@ -152,7 +165,7 @@ export async function renderNearbyGlobal(container: HTMLElement, me: Me): Promis
   const list = withCurrentEntry(data, me);
   const i = list.findIndex((e) => isCurrentRun(e, me));
   const from = Math.max(0, Math.min(list.length - 3, (i < 0 ? list.length : i) - 1));
-  renderRows(container, list.slice(from, from + 3), me, from);
+  renderRows(container, list.slice(from, from + 3), me, { from });
 }
 
 /** Agrega la partida actual si la API aún no la trae. Con `limit`, respeta el máximo por jugador. */

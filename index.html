@@ -151,18 +151,18 @@
             <div class="page-body">
                 <section>
                 <div id="profile-card" class="profile-card has-card">
-                    <div id="profile-bg"></div>
+                    <div id="profile-bg" class="profile-bg"></div>
                     <div id="profile-ship"></div>
                     <div class="profile-who">
                         <b id="profile-name"></b>
-                        <span id="profile-tag"></span>
+                        <span id="profile-tag" class="profile-tag"></span>
                     </div>
-                    <div id="profile-rank"></div>
-                    <dl id="profile-stats"></dl>
+                    <div id="profile-rank" class="profile-rank"></div>
+                    <dl id="profile-stats" class="profile-stats"></dl>
                     <p id="profile-note" role="status"></p>
                 </div>
                 <p id="profile-status" class="hint" role="status"></p>
-                <div id="medal-list" role="group" aria-label="Medallas de tu perfil"></div>
+                <div id="medal-list" class="medal-slots" role="group" aria-label="Medallas de tu perfil"></div>
                 <p id="medal-note" class="hint error" role="status"></p>
                 <button id="medals-btn" class="plain-btn">Medallas</button>
                 <h3 id="looks-title">Personalizar</h3>
@@ -243,6 +243,24 @@
                 <p id="medal-none" class="hint"></p>
                 <button id="medal-clear" class="plain-btn">Dejar vacío</button>
                 <button id="medal-cancel" class="plain-btn">Cancelar</button>
+            </div>
+        </div>
+
+        <div id="player-sheet" class="ui sheet-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="player-name">
+            <div class="sheet">
+                <div class="profile-card has-card">
+                    <div id="player-bg" class="profile-bg"></div>
+                    <div id="player-ship"></div>
+                    <div class="profile-who">
+                        <b id="player-name"></b>
+                        <span id="player-tag" class="profile-tag"></span>
+                    </div>
+                    <div id="player-rank" class="profile-rank"></div>
+                    <dl id="player-stats" class="profile-stats"></dl>
+                </div>
+                <div id="player-medals" class="medal-slots"></div>
+                <p id="player-note" class="hint" role="status"></p>
+                <button id="player-close" class="plain-btn">Cerrar</button>
             </div>
         </div>
 

@@ -1,6 +1,7 @@
 import type { TrailParticle, Explosion, ExplosionParticle, FloatingText, Announcement, SpeedLine, Shockwave } from '../core/types.js';
 import type { Player } from '../entities/player.js';
 import { getQualitySettings } from '../core/quality.js';
+import { getRenderScale } from '../core/screen.js';
 import { PLAYER_DESIGNS, DEFAULT_DESIGN_ID, SHIP_ZOOM } from '../core/constants.js';
 
 const particlePool: ExplosionParticle[] = [];
@@ -444,26 +445,37 @@ export function updateSpeedLines(effects: EffectsState, dt: number, speedMult: n
   }
 }
 
+/** Margen del resplandor alrededor de la línea y largo de la línea en el sprite, en px reales. */
+const LINE_PAD = 8;
+const LINE_LENGTH = 160;
+let lineSprite: { img: HTMLCanvasElement; scale: number } | null = null;
+
+/** Línea con su resplandor ya pintado: un `shadowBlur` por línea y por cuadro sale muy caro en la GPU. */
+function getLineSprite(scale: number): HTMLCanvasElement {
+  if (lineSprite?.scale === scale) return lineSprite.img;
+  const img = document.createElement('canvas');
+  const thick = 2 * scale;
+  img.width = LINE_LENGTH + LINE_PAD * 2;
+  img.height = Math.ceil(thick) + LINE_PAD * 2;
+  const g = img.getContext('2d')!;
+  g.fillStyle = '#7dd3fc';
+  g.shadowColor = '#38bdf8';
+  g.shadowBlur = 6;
+  g.fillRect(LINE_PAD, (img.height - thick) / 2, LINE_LENGTH, thick);
+  lineSprite = { img, scale };
+  return img;
+}
+
 export function drawSpeedLines(ctx: CanvasRenderingContext2D, effects: EffectsState): void {
   if (effects.speedLines.length === 0) return;
-  const lines = effects.speedLines;
-  const quality = getQualitySettings();
-  ctx.save();
-  ctx.strokeStyle = '#7dd3fc';
-  ctx.lineWidth = 2;
-  if (quality.speedLines) {
-    ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = 6;
-  }
-  for (let i = 0; i < lines.length; i++) {
-    const sl = lines[i];
+  const scale = getRenderScale();
+  const sprite = getLineSprite(scale);
+  const h = sprite.height / scale;
+  for (const sl of effects.speedLines) {
+    const left = sl.fromRight ? sl.x - sl.length : sl.x;
+    const pad = (sl.length * LINE_PAD) / LINE_LENGTH;
     ctx.globalAlpha = sl.alpha;
-    const endX = sl.x + (sl.fromRight ? -sl.length : sl.length);
-    ctx.beginPath();
-    ctx.moveTo(sl.x, sl.y);
-    ctx.lineTo(endX, sl.y);
-    ctx.stroke();
+    ctx.drawImage(sprite, left - pad, sl.y - h / 2, sl.length + pad * 2, h);
   }
   ctx.globalAlpha = 1;
-  ctx.restore();
 }

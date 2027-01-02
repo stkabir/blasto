@@ -959,6 +959,19 @@ body {
     contain-intrinsic-size: auto 48px;
 }
 
+/* Con cuenta, el renglón es un botón que abre el perfil. */
+.ui button.lb-row {
+    width: 100%;
+    border: 0;
+    touch-action: pan-y;
+}
+
+.lb-hint {
+    margin-bottom: 8px;
+    font-size: 14px;
+    color: var(--ink-2);
+}
+
 /* Contorno y no sombra interior: el fondo de la tarjeta la taparía. */
 .lb-row.current {
     outline: 2px solid var(--accent);
@@ -1396,7 +1409,7 @@ body {
     white-space: nowrap;
 }
 
-#profile-tag {
+.profile-tag {
     color: var(--ink-2);
 }
 
@@ -1409,11 +1422,11 @@ body {
 }
 
 /* Sin caja propia: vacío dejaría un hueco en la tarjeta. */
-#profile-bg {
+.profile-bg {
     display: contents;
 }
 
-#profile-rank {
+.profile-rank {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1422,11 +1435,11 @@ body {
     font-weight: 600;
 }
 
-#profile-rank .rank-badge {
+.profile-rank .rank-badge {
     --size: 64px;
 }
 
-#profile-stats {
+.profile-stats {
     flex-basis: 100%;
     display: flex;
     flex-wrap: wrap;
@@ -1436,12 +1449,12 @@ body {
     border-top: 1px solid var(--line);
 }
 
-#profile-stats dt {
+.profile-stats dt {
     font-size: 12px;
     color: var(--ink-2);
 }
 
-#profile-stats dd {
+.profile-stats dd {
     font-size: 15px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
@@ -1460,11 +1473,11 @@ body {
     display: block;
 }
 
-.profile-card.noted #profile-stats {
+.profile-card.noted .profile-stats {
     display: none;
 }
 
-#medal-list {
+.medal-slots {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 8px;
@@ -1504,6 +1517,35 @@ body {
     color: var(--ink-2);
 }
 
+/* Perfil de otro jugador. La altura no salta cuando llegan el rango y las medallas. */
+#player-sheet .sheet > * {
+    max-width: 400px;
+}
+
+#player-sheet .profile-card {
+    min-height: 168px;
+    align-content: space-between;
+    background: var(--plate);
+    text-align: left;
+}
+
+#player-medals {
+    min-height: 124px;
+    margin-top: 0;
+}
+
+#player-medals:empty {
+    display: none;
+}
+
+/* Mientras no hay medallas, el aviso ocupa su lugar. */
+#player-medals:empty + #player-note {
+    display: grid;
+    place-items: center;
+    min-height: 124px;
+}
+
+#player-note:empty,
 #medal-note:empty,
 #medal-none:empty,
 #medals-note:empty {

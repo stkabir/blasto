@@ -11,13 +11,26 @@ const DIGIT_SCALE = 2;
 const NUMBER_FONT = 'Tektur, system-ui';
 const NUMBER_FONT_WEIGHT = 700;
 
-const DIGIT_SPRITE_CACHE = new Map<string, HTMLCanvasElement>();
+/** Dígito ya dibujado y su ancho: medir texto en cada cuadro es caro. */
+interface DigitSprite {
+  img: HTMLCanvasElement;
+  advance: number;
+}
 
-function getDigitSprite(digit: string, fontSize: number, strokeWidth: number): HTMLCanvasElement {
-  const key = `${digit}|${fontSize.toFixed(1)}|${strokeWidth.toFixed(1)}`;
-  const cached = DIGIT_SPRITE_CACHE.get(key);
-  if (cached) return cached;
+/** Por tamaño de letra; hay uno por tipo de asteroide. */
+const DIGIT_SPRITES = new Map<number, DigitSprite[]>();
+const DIGIT_STROKE = 4;
 
+function getDigitSprites(fontSize: number): DigitSprite[] {
+  let set = DIGIT_SPRITES.get(fontSize);
+  if (!set) {
+    set = Array.from({ length: 10 }, (_, n) => paintDigit(String(n), fontSize, DIGIT_STROKE));
+    DIGIT_SPRITES.set(fontSize, set);
+  }
+  return set;
+}
+
+function paintDigit(digit: string, fontSize: number, strokeWidth: number): DigitSprite {
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d')!;
   ctx.font = `${NUMBER_FONT_WEIGHT} ${fontSize}px ${NUMBER_FONT}`;
@@ -40,33 +53,23 @@ function getDigitSprite(digit: string, fontSize: number, strokeWidth: number): H
   ctx.fillStyle = '#ffffff';
   ctx.fillText(digit, width / 2, height / 2);
 
-  DIGIT_SPRITE_CACHE.set(key, c);
-  return c;
+  return { img: c, advance: metrics.width };
 }
 
-export function drawCachedNumber(ctx: CanvasRenderingContext2D, value: number, x: number, y: number, fontSize: number, strokeWidth: number = 3): void {
+/** Número entero positivo centrado en (x, y). */
+function drawNumber(ctx: CanvasRenderingContext2D, value: number, x: number, y: number, fontSize: number): void {
+  const sprites = getDigitSprites(fontSize);
   const text = String(value);
-  ctx.font = `${NUMBER_FONT_WEIGHT} ${fontSize}px ${NUMBER_FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  let width = 0;
+  for (let i = 0; i < text.length; i++) width += sprites[text.charCodeAt(i) - 48].advance;
 
-  let totalAdvance = 0;
-  const advances: number[] = [];
-  for (const ch of text) {
-    const adv = ctx.measureText(ch).width;
-    advances.push(adv);
-    totalAdvance += adv;
-  }
-
-  let cursorX = x - totalAdvance / 2;
+  let left = x - width / 2;
   for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    const sp = getDigitSprite(ch, fontSize, strokeWidth);
-    const adv = advances[i];
-    const sw = sp.width / DIGIT_SCALE;
-    const sh = sp.height / DIGIT_SCALE;
-    ctx.drawImage(sp, cursorX + adv * 0.5 - sw * 0.5, y - sh * 0.5, sw, sh);
-    cursorX += adv;
+    const { img, advance } = sprites[text.charCodeAt(i) - 48];
+    const sw = img.width / DIGIT_SCALE;
+    const sh = img.height / DIGIT_SCALE;
+    ctx.drawImage(img, left + advance * 0.5 - sw * 0.5, y - sh * 0.5, sw, sh);
+    left += advance;
   }
 }
 
@@ -84,6 +87,8 @@ export class Asteroid {
   maxHp: number;
   /** ms restantes del destello al recibir un impacto. */
   hitFlash: number = 0;
+  /** Última consulta de la cuadrícula de colisiones que lo revisó (SpatialGrid). */
+  gridStamp: number = 0;
   private readonly key: AsteroidTypeKey;
   private readonly variant = Math.floor(Math.random() * ROCK_VARIANTS);
 
@@ -133,7 +138,7 @@ export class Asteroid {
     ctx.translate(this.x, this.y);
     drawRock(ctx, this.key, this.variant, this.radius, this.rotation, this.hp / this.maxHp, this.hitFlash / 60);
     // El número no gira con la roca: siempre se lee derecho.
-    drawCachedNumber(ctx, this.hp, 0, 0, this.radius * 0.62, 4);
+    drawNumber(ctx, this.hp, 0, 0, this.radius * 0.62);
     ctx.restore();
   }
 
